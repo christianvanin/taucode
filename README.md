@@ -19,7 +19,7 @@
 
 ## Why TauCode
 
-Electron-based IDEs bundle a full Chromium instance per app. On Windows with an open workspace, the official Antigravity IDE sits around **1.58 GB private memory (~2.24 GB working set)** across 14 processes. TauCode runs on [Tauri 2](https://tauri.app) and a Rust backend (`WebView2` on Windows, `WebKit` on macOS and Linux) — the Rust core uses **~62 MB**, and the full app with WebView2 and an active terminal sits around **870 MB private (~1.21 GB working set)**, roughly **45% less RAM** in practice.
+Electron-based IDEs bundle a full Chromium instance per app, which slows down cold startup and keeps memory high. On Windows with an open workspace, the official Antigravity IDE sits around **1.58 GB private memory (~2.24 GB working set)** across 14 processes. TauCode runs on [Tauri 2](https://tauri.app) and a native Rust backend (`WebView2` on Windows, `WebKit` on macOS and Linux) — it starts up noticeably faster, uses **~62 MB** for the Rust core, and sits around **870 MB private (~1.21 GB working set)** for the full app with WebView2 and an active terminal, roughly **45% less RAM** in practice.
 
 Originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai).
 
