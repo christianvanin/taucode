@@ -1,190 +1,138 @@
 <div align="center">
-
-<img src="docs/assets/images/logo.png" alt="TauCode Logo" width="108" height="108" />
-
-# TauCode
-
-**A lightweight, blazing-fast, open-source AI-native development environment.**
-
-[![Tauri v2](https://img.shields.io/badge/Tauri-v2.0-24C8DB?logo=tauri&logoColor=white)](https://tauri.app)
-[![Rust](https://img.shields.io/badge/Rust-2021-DEA584?logo=rust&logoColor=white)](https://www.rust-lang.org)
-[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Monaco Editor](https://img.shields.io/badge/Monaco_Editor-0.56-007ACC?logo=visualstudiocode&logoColor=white)](https://microsoft.github.io/monaco-editor/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38B2AC?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![License](https://img.shields.io/badge/License-TauCode_Custom-orange.svg)](LICENSE)
-
-<br/>
-
-<p align="center">
-  <img src="docs/assets/images/image.png" alt="TauCode IDE Interface Preview" width="100%" />
-</p>
-
+  <img src="docs/assets/images/logo.png" alt="TauCode" width="92" height="92" />
+  <h1>TauCode</h1>
+  <p>
+    Desktop code editor built with Tauri 2, Rust, and Monaco — using the OS native webview instead of bundling Chromium.
+  </p>
+  <p>
+    <a href="https://github.com/christianvanin/taucode/releases">Releases</a>
+    ·
+    <a href="docs/README.md">Documentation</a>
+    ·
+    <a href="LICENSE">License</a>
+  </p>
 </div>
 
----
+<p align="center">
+  <img src="docs/assets/images/image.png" alt="TauCode workspace preview" width="100%" />
+</p>
 
-## ⚡ What is TauCode?
+## Why TauCode
 
-**TauCode** is an open-source code editor and development environment built on [Tauri 2](https://tauri.app) and [Rust](https://www.rust-lang.org). Originally developed upon the foundation of [crynta/terax-ai](https://github.com/crynta/terax-ai), it is designed as a high-performance, lightweight alternative to Electron-based IDEs.
+Most modern editors ship a full Chromium instance and hover around 1 GB of RAM at idle. TauCode runs on [Tauri 2](https://tauri.app) and a Rust backend (`WebView2` on Windows, `WebKit` on macOS and Linux), keeping idle memory usage around 60–120 MB while still giving you Monaco Editor, real LSP servers, an integrated terminal, and an isolated local AI runtime.
 
-Existing AI-native environments often suffer from heavy memory consumption, opaque background processes, and rigid architectures. TauCode reimagines the entire developer experience from the ground up:
-
-- **Ultra-lightweight Footprint**: Typically **60 MB to 120 MB RAM at idle** compared to 1+ GB in traditional Electron editors.
-- **Sub-second Startup**: Native Rust core with operating system native WebViews (WebView2 on Windows, WebKit on macOS and Linux) — zero Chromium overhead.
-- **Privacy-first Local AI Engine**: Isolated runtime managing the Antigravity pair-programming agent, with skills and MCP integrations.
-- **Extensible Architecture**: Modular JSON-manifest extension system (`taucode-extension.json`) with sandboxed iframe hosts and typed IPC.
+Originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai).
 
 ---
 
-## 🚀 Key Features
+## What is included
 
-### 💻 Monaco Code Editor & LSP
-- Powered by [Monaco Editor](https://microsoft.github.io/monaco-editor/) with complete **Language Server Protocol (LSP)** capabilities.
-- Intelligent code completion, hover documentation, real-time diagnostics, and go-to-definition.
-- Automatic integration with external formatters including **Prettier**, **Biome**, and **`rustfmt`**, plus built-in normalizers for JSON and XML.
+**Monaco Editor & Language Servers**
+- Monaco Editor 0.56 wired to a native Rust LSP bridge (`src-tauri/src/modules/lsp`): diagnostics, autocomplete, hover types, go-to-definition, references, rename (`F2`), code actions, and formatting.
+- Built-in LSP manager in Settings with one-click downloads for `rust-analyzer`, `ruff`, `zls`, `clangd`, `lua-language-server`, and npm-based servers (`typescript-language-server`, `pyright`, `vscode-langservers-extracted`, `yaml-language-server`, `bash-language-server`, `intelephense`, `svelte-language-server`, `vue-language-server`) across Windows, macOS (`x86_64` and Apple Silicon), and Linux (`x86_64` and `aarch64`), plus system `PATH` detection for `gopls`, `ruby-lsp`, and `sourcekit-lsp`.
+- External formatter integration (`prettier`, `biome`, `rustfmt`).
 
-### 🧠 Integrated AI Pair-Programmer
-- Embedded Antigravity AI runtime (`taucode-antigravity.exe`) running locally and isolated inside the application directory.
-- Context-aware side panel for code generation, terminal command execution, and file inspection.
-- AI Skill system allowing users to organize workflows, playbooks, and tool integrations with one-click compile buttons.
+**Spaces & Multi-Pane Layout**
+- **Spaces** let you keep independent sets of open tabs, split layouts, and workspace roots in one window and switch between them instantly.
+- Recursive horizontal and vertical pane splitting, dockable side panels, and direct WSL filesystem browsing on Windows.
 
-### 🗂️ Flexible Multi-Workspace & Spaces
-- Multi-workspace system (**Spaces**) allowing instant switching between independent sets of tabs and layouts within one window.
-- Infinite horizontal and vertical pane splitting.
-- Dockable side panels and fluid window controls.
-- Native Windows `CF_HDROP` clipboard integration (`Ctrl+V` to paste files/folders directly from Windows Explorer into the workspace with automatic conflict handling).
+**Integrated PTY Terminal**
+- Backed by `portable-pty` in Rust and `xterm.js` in the frontend, supporting multiple concurrent shells and split terminal tabs.
 
-### 🛠️ Specialized Native Viewers
-- **Terminal**: High-speed PTY sessions via `portable-pty` and `xterm.js`, supporting concurrent sessions, private tabs, and clean rendering.
-- **3D Model Inspector**: Interactive viewer for `.gltf`, `.glb`, and `.obj` 3D files with orbit rotation, pan, zoom, and wireframe views.
-- **Web Preview**: Embedded sandboxed browser for previewing local development servers.
-- **Markdown Viewer**: Full GitHub Flavored Markdown renderer with KaTeX math formula rendering.
-- **Vector & PDF Inspector**: Native rendering for `.svg` graphics and `.pdf` documents.
-- **Git Graph & Source Control**: Visual commit graph, branch browser, and interactive diff viewer.
+**Local Antigravity AI Runtime**
+- Isolated `taucode-antigravity` runtime managed locally in the app directory — side-panel pair programming, terminal execution, built-in skills, and MCP server support without polluting your global environment.
 
-### 🧩 Sandboxed Extension Ecosystem
-- Pure typed IPC communication between the host and extensions.
-- Support for registering custom editors, tabs, and panels.
-- Custom file-type associations (e.g., auto-opening custom editors for `.csv`, `.hex`, etc.).
-- Global command palette actions and bundled Antigravity skills.
+**Built-in Viewers & Git**
+- **Source Control & Git Graph**: visual commit history, branch navigation, and side-by-side diffs.
+- **Viewers**: Markdown with KaTeX math, SVG, PDF, an embedded localhost web preview, and an interactive 3D inspector for `.gltf`, `.glb`, and `.obj` models.
+
+**Sandboxed Extensions**
+- Extensions declared via `taucode-extension.json` run inside sandboxed iframes over typed IPC, supporting custom editors, file-type associations, panels, and command palette actions.
 
 ---
 
-## 🏛️ Architecture Overview
-
-```
-┌────────────────────────────────────────────────────────────┐
-│  Frontend  (Webview2 / WebKit)                             │
-│                                                            │
-│  React 19 + TypeScript + Tailwind CSS v4                   │
-│  Monaco Editor  ·  Command Palette  ·  Extension Host      │
-└────────────────────────┬───────────────────────────────────┘
-                         │  Tauri IPC (commands + events)
-┌────────────────────────▼───────────────────────────────────┐
-│  Backend  (Rust)                                           │
-│                                                            │
-│  PTY Engine  ·  Filesystem Engine  ·  Extension Manager    │
-│  Window Controls  ·  Workspace Registry  ·  LSP Bridge     │
-└────────────────────────┬───────────────────────────────────┘
-                         │
-┌────────────────────────▼───────────────────────────────────┐
-│  AI Engine  (local, isolated)                              │
-│                                                            │
-│  taucode-antigravity  ·  Skills  ·  MCP servers            │
-└────────────────────────────────────────────────────────────┘
-```
-
-| Layer | Technology |
-| :--- | :--- |
-| **Application Framework** | Tauri 2.0 |
-| **Backend Core** | Rust (2021 edition) |
-| **Frontend Framework** | React 19 + TypeScript |
-| **Styling Engine** | Tailwind CSS v4 |
-| **Code Editor** | Monaco Editor 0.56 |
-| **Terminal Emulation** | portable-pty + xterm.js |
-| **AI Runtime** | Antigravity (isolated local runtime) |
-
----
-
-## 🛠️ Building from Source
+## Build from source
 
 ### Prerequisites
-- **Rust toolchain** (stable): [rustup.rs](https://rustup.rs)
-- **Node.js**: v22 or later
-- **pnpm**: `npm install -g pnpm`
-- **Platform Dependencies**:
-  - **Windows**: Microsoft Visual C++ Build Tools
-  - **Linux**: `sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev libsoup-3.0-dev`
-  - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
 
-### Setup & Development
+- **Rust** (stable): [rustup.rs](https://rustup.rs)
+- **Node.js** >= 22 and **pnpm** (`npm install -g pnpm`)
+- **Platform dependencies**:
+  - **Windows**: Microsoft Visual C++ Build Tools (and WebView2, preinstalled on Windows 10/11)
+  - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
+  - **Linux (Debian/Ubuntu)**:
+    ```bash
+    sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev libsoup-3.0-dev
+    ```
+
+### Run in development
 
 ```bash
-# Clone the repository
 git clone https://github.com/christianvanin/taucode.git
 cd taucode
-
-# Install frontend dependencies
 pnpm install
-
-# Start Tauri development environment
 pnpm dev
 ```
 
-### Verification & Quality Checks
+### Typecheck & build
 
 ```bash
-# Type check TypeScript
 pnpm check-types
-
-# Rust backend checks
 cargo check --manifest-path src-tauri/Cargo.toml
-```
 
-### Production Build
-
-```bash
-# Build production bundle and platform-specific installers
+# Production bundle & OS installer (.exe/.msi, .dmg, .deb/.AppImage)
 pnpm build
 pnpm tauri build
 ```
 
-The compiled binaries and installers (`.exe`/`.msi` on Windows, `.deb`/`.AppImage` on Linux, `.dmg` on macOS) will be generated in `src-tauri/target/release/bundle/`.
+Installers are output to `src-tauri/target/release/bundle/`.
 
 ---
 
-## 📖 Documentation
+## Project layout
 
-- [Extension System Overview](docs/extensions/README.md)
-- [Editor Integration Guide (Monaco)](docs/extensions/editor-integration.md)
-- [Manifest Specification (`taucode-extension.json`)](docs/extensions/manifest-reference.md)
-- [Architecture & Internal Design](docs/architecture/api-proxy.md)
+```text
+src/
+├── app/                # Main shell, layout, and window chrome
+├── modules/
+│   ├── editor/         # Monaco editor, document lifecycle, LSP adapter
+│   ├── lsp/            # LSP client, transport, session manager, presets
+│   ├── terminal/       # xterm.js terminal UI
+│   ├── spaces/         # Multi-workspace spaces and state
+│   ├── antigravity/    # AI side panel and runtime bridge
+│   ├── source-control/ # Git status, staging, diffs
+│   ├── git-history/    # Commit graph and branch viewer
+│   ├── model3d/        # .gltf / .glb / .obj 3D viewer
+│   └── extensions/     # Extension host and IPC
+└── settings/           # Settings window
+
+src-tauri/src/
+├── modules/
+│   ├── lsp/            # Process spawning, framing, RSS watchdog, downloader
+│   ├── pty/            # portable-pty sessions
+│   ├── fs/             # Filesystem & WSL bridge
+│   ├── git/            # Git CLI wrappers
+│   └── antigravity.rs  # Isolated AI runtime lifecycle
+└── lib.rs              # Tauri command registration
+
+docs/                   # Architecture notes and extension specs
+```
 
 ---
 
-## 🤝 Contributing
+## Documentation
 
-Contributions to TauCode are welcome! Whether it's adding new LSP features, refining terminal performance, enhancing extension APIs, or fixing platform-specific UI behaviors, feel free to open an issue or pull request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m "feat: add amazing feature"`)
-4. Push to your branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+- [Architecture Overview](docs/README.md)
+- [LSP and Editor Bridge](docs/architecture/lsp-and-editor.md)
+- [Spaces and Terminal](docs/architecture/spaces-and-terminal.md)
+- [Extension System](docs/extensions/README.md) · [Manifest Reference](docs/extensions/manifest-reference.md)
 
 ---
 
-## 🙏 Acknowledgments
+## License
 
-TauCode was originally built upon the foundation of [crynta/terax-ai: Lightweight (7MB) terminal-first AI-native development environment](https://github.com/crynta/terax-ai). We extend our sincere appreciation to the original creators and contributors for their foundational work and innovative architecture.
+TauCode is distributed under a custom license — see [LICENSE](LICENSE) for the full text.
 
----
-
-## 📄 License
-
-TauCode is distributed under a custom license. See [LICENSE](LICENSE) for full details.
-
-- **Non-Commercial Use**: Freely permitted to use, modify, and redistribute (provided the name and logo are changed in derived distributions).
-- **Commercial Use**: Direct commercial resale or monetization requires explicit licensing from the author.
-- **Workflow Usage**: Using TauCode as an everyday developer tool within commercial projects is completely unrestricted.
+- Free to use, modify, and redistribute for non-commercial purposes (derived distributions must change the name and logo).
+- Using TauCode as your daily editor on commercial projects is unrestricted.
+- Direct commercial resale or monetization of TauCode itself requires explicit licensing from the author.

@@ -1,12 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { create } from "zustand";
+import { LSP_PRESETS } from "./presets";
+import { useLspRuntimeStore } from "./runtimeStore";
 
 export type LspInstalledInfo = {
   id: string;
   installed: boolean;
   path: string | null;
   size_bytes: number | null;
+  source?: "downloaded" | "system" | null;
+  can_download?: boolean;
 };
 
 type LspManagerState = {
@@ -24,7 +28,7 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export const useLspManagerStore = create<LspManagerState>((set) => ({
+export const useLspManagerStore = create<LspManagerState>((set, get) => ({
   installed: {},
   downloading: {},
   loading: false,
@@ -46,7 +50,11 @@ export const useLspManagerStore = create<LspManagerState>((set) => ({
     set((s) => ({ downloading: { ...s.downloading, [id]: true } }));
     toast.info(`Downloading ${name}...`);
     try {
-      const info = await invoke<LspInstalledInfo>("lsp_download_server", { id });
+      const info = await invoke<LspInstalledInfo>("lsp_download_server", {
+        id,
+      });
+      const cmd = LSP_PRESETS.find((p) => p.id === id)?.command;
+      if (cmd) useLspRuntimeStore.getState().clearDetected(cmd);
       set((s) => ({
         installed: { ...s.installed, [id]: info },
         downloading: { ...s.downloading, [id]: false },
@@ -64,12 +72,22 @@ export const useLspManagerStore = create<LspManagerState>((set) => ({
   deleteServer: async (id: string, name: string) => {
     try {
       await invoke("lsp_delete_server", { id });
+      const cmd = LSP_PRESETS.find((p) => p.id === id)?.command;
+      if (cmd) useLspRuntimeStore.getState().clearDetected(cmd);
       set((s) => ({
         installed: {
           ...s.installed,
-          [id]: { id, installed: false, path: null, size_bytes: null },
+          [id]: {
+            id,
+            installed: false,
+            path: null,
+            size_bytes: null,
+            source: null,
+            can_download: s.installed[id]?.can_download ?? true,
+          },
         },
       }));
+      void get().fetchStatuses();
       toast.success(`${name} uninstalled.`);
       return true;
     } catch (e) {

@@ -1,6 +1,6 @@
 [package]
 name = "taucode"
-version = "1.0.12"
+version = "1.0.13"
 description = "TauCode — an open-source AI-native developer environment"
 authors = ["crynta"]
 license-file = "../LICENSE"
@@ -26,6 +26,7 @@ serde_json = "1"
 zip = "2.2"
 flate2 = "1.0"
 tar = "0.4"
+lzma-rs = "0.3"
 portable-pty = "0.9"
 dirs = "6"
 log = "0.4"

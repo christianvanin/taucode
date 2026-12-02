@@ -23,7 +23,12 @@ import {
   setLspActivation,
   setLspCustomServers,
 } from "@/modules/settings/store";
-import { Delete02Icon, Download01Icon } from "@hugeicons/core-free-icons";
+import {
+  Copy01Icon,
+  Delete02Icon,
+  Download01Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useId, useState } from "react";
 import { SettingRow } from "./SettingRow";
@@ -72,17 +77,26 @@ function ServerRow({
   const isDownloading = useLspManagerStore((s) => !!s.downloading[server.id]);
   const downloadServer = useLspManagerStore((s) => s.downloadServer);
   const deleteServer = useLspManagerStore((s) => s.deleteServer);
+  const [copied, setCopied] = useState(false);
 
   const isInstalled = custom || !!info?.installed;
+  const isDownloaded = !custom && info?.source === "downloaded";
+  const canDownload = !custom && (info?.can_download ?? true);
   const langs = Object.keys(server.languages).join(", ");
 
   const statusText = isDownloading
     ? "Downloading..."
     : isInstalled
-      ? info?.size_bytes
+      ? info?.source === "downloaded" && info?.size_bytes
         ? `Downloaded (${formatBytes(info.size_bytes)})`
-        : "Installed"
-      : "Not downloaded";
+        : info?.source === "system"
+          ? "Installed (system PATH)"
+          : "Installed"
+      : !canDownload
+        ? server.install
+          ? `Manual install: ${server.install.command}`
+          : "Manual install required"
+        : "Not downloaded";
 
   return (
     <SettingRow
@@ -111,32 +125,62 @@ function ServerRow({
             <span>Downloading</span>
           </Button>
         ) : !isInstalled ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 gap-1.5 px-2.5 text-xs font-medium cursor-pointer hover:bg-accent hover:text-foreground"
-            onClick={async () => {
-              const ok = await downloadServer(server.id, server.name);
-              if (ok) {
-                void setLspActivation(server.id, "enabled");
-              }
-            }}
-          >
-            <HugeiconsIcon icon={Download01Icon} size={13} strokeWidth={2} />
-            <span>Download</span>
-          </Button>
+          canDownload ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1.5 px-2.5 text-xs font-medium cursor-pointer hover:bg-accent hover:text-foreground"
+              onClick={async () => {
+                const ok = await downloadServer(server.id, server.name);
+                if (ok) {
+                  void setLspActivation(server.id, "enabled");
+                }
+              }}
+            >
+              <HugeiconsIcon icon={Download01Icon} size={13} strokeWidth={2} />
+              <span>Download</span>
+            </Button>
+          ) : server.install ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1.5 px-2.5 text-xs font-medium cursor-pointer hover:bg-accent hover:text-foreground"
+              title={server.install.command}
+              onClick={() => {
+                void navigator.clipboard
+                  .writeText(server.install?.command ?? "")
+                  .then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  });
+              }}
+            >
+              <HugeiconsIcon
+                icon={copied ? Tick02Icon : Copy01Icon}
+                size={13}
+                strokeWidth={2}
+              />
+              <span>{copied ? "Copied" : "Copy install"}</span>
+            </Button>
+          ) : (
+            <span className="text-[11px] text-muted-foreground">Manual</span>
+          )
         ) : (
           <>
-            {!custom ? (
+            {isDownloaded ? (
               <button
                 type="button"
                 className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive transition-colors"
                 onClick={() => void deleteServer(server.id, server.name)}
                 title="Uninstall server"
               >
-                <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={1.75} />
+                <HugeiconsIcon
+                  icon={Delete02Icon}
+                  size={14}
+                  strokeWidth={1.75}
+                />
               </button>
-            ) : (
+            ) : custom ? (
               <button
                 type="button"
                 className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive transition-colors"
@@ -148,9 +192,13 @@ function ServerRow({
                 }}
                 title="Remove custom server"
               >
-                <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={1.75} />
+                <HugeiconsIcon
+                  icon={Delete02Icon}
+                  size={14}
+                  strokeWidth={1.75}
+                />
               </button>
-            )}
+            ) : null}
             <Switch
               checked={enabled}
               onCheckedChange={(v) =>

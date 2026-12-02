@@ -535,7 +535,7 @@ export function GeneralSection() {
                     </span>
                   )}
                   {updateStatus === "available" && (
-                    <span className="text-[11px] font-medium text-blue-500">
+                    <span className="text-[11px] font-medium text-foreground">
                       {t("settings.general.updateAvailable", { version: updateInfo?.version ?? "" })}
                     </span>
                   )}
@@ -605,9 +605,11 @@ export function GeneralSection() {
             )}
 
             {updateStatus === "available" && updateInfo?.body && (
-              <div className="mt-3 rounded-lg border border-border/40 bg-muted/40 p-2.5 text-[11px] text-muted-foreground max-h-32 overflow-y-auto whitespace-pre-wrap">
-                <div className="mb-1 font-medium text-foreground">Note di rilascio:</div>
-                {updateInfo.body}
+              <div className="mt-3 rounded-lg border border-border/40 bg-muted/40 p-3 text-[11px] text-muted-foreground">
+                <div className="mb-1.5 font-medium text-foreground">Note di rilascio:</div>
+                <div className="max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed pr-1">
+                  {updateInfo.body.trim()}
+                </div>
               </div>
             )}
 

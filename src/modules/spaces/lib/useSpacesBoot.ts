@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getExplicitLaunchDir } from "@/lib/launchDir";
 import { native } from "@/lib/native";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import type { Tab } from "@/modules/tabs";
@@ -11,6 +12,7 @@ import { freshTerminalTab, hydrateTabs } from "./serialize";
 import {
   deleteSpaceData,
   loadAll,
+  newSpaceId,
   type SpaceMeta,
   saveActiveId,
   saveSpacesList,
@@ -175,6 +177,10 @@ export function useSpacesBoot({
 
     void (async () => {
       try {
+        const explicitDir = getExplicitLaunchDir();
+        const folderNameFromPath = (p: string) =>
+          p.replace(/\\/g, "/").split("/").filter(Boolean).pop() || "Folder";
+
         const { spaces, activeId, states } = await loadAll();
 
         if (spaces.length === 0) {
@@ -185,11 +191,13 @@ export function useSpacesBoot({
             .catch(() => {});
           const meta: SpaceMeta = {
             id: DEFAULT_SPACE_ID,
-            name: "Default",
-            root: null,
-            env: parseWorkspaceScopeKey(
-              usePreferencesStore.getState().defaultWorkspaceEnv,
-            ),
+            name: explicitDir ? folderNameFromPath(explicitDir) : "Default",
+            root: explicitDir ?? null,
+            env: explicitDir
+              ? { kind: "local" }
+              : parseWorkspaceScopeKey(
+                  usePreferencesStore.getState().defaultWorkspaceEnv,
+                ),
             createdAt: Date.now(),
             updatedAt: Date.now(),
           };
@@ -201,15 +209,17 @@ export function useSpacesBoot({
         }
 
         const { spaces: cleanedSpaces, modified, mergedSpaceMap } =
-          await sanitizeAndVerifySpaces(spaces, home, launchCwd);
+          await sanitizeAndVerifySpaces(
+            spaces,
+            home,
+            explicitDir ? null : launchCwd,
+          );
 
         for (const [dupId] of mergedSpaceMap) {
           void deleteSpaceData(dupId);
         }
 
-        if (modified) {
-          void saveSpacesList(cleanedSpaces);
-        }
+        let spacesChanged = modified;
 
         const restored: Tab[] = [];
         for (const [id, st] of states) {
@@ -220,10 +230,49 @@ export function useSpacesBoot({
         }
 
         const mappedActiveId = activeId ? (mergedSpaceMap.get(activeId) ?? activeId) : null;
-        const active =
+        let active =
           mappedActiveId && cleanedSpaces.some((s) => s.id === mappedActiveId)
             ? mappedActiveId
             : cleanedSpaces[0].id;
+
+        if (explicitDir) {
+          const normTarget = explicitDir
+            .replace(/\\/g, "/")
+            .replace(/\/+$/, "")
+            .toLowerCase();
+          const existing = cleanedSpaces.find((s) => {
+            if (!s.root) return false;
+            if (s.env && s.env.kind !== "local") return false;
+            const normRoot = s.root
+              .replace(/\\/g, "/")
+              .replace(/\/+$/, "")
+              .toLowerCase();
+            return normRoot === normTarget;
+          });
+
+          if (existing) {
+            active = existing.id;
+          } else {
+            const now = Date.now();
+            const created: SpaceMeta = {
+              id: newSpaceId(),
+              name: folderNameFromPath(explicitDir),
+              root: explicitDir,
+              env: { kind: "local" },
+              createdAt: now,
+              updatedAt: now,
+            };
+            cleanedSpaces.push(created);
+            active = created.id;
+            spacesChanged = true;
+          }
+          void saveActiveId(active);
+        }
+
+        if (spacesChanged) {
+          void saveSpacesList(cleanedSpaces);
+        }
+
         setActiveSpaceForNewTabs(active);
 
         // Apply the space's env+home before the fresh-tab fallback and spawns

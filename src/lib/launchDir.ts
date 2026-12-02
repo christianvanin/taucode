@@ -1,16 +1,25 @@
 import { invoke } from "@tauri-apps/api/core";
 
 let cached: string | undefined;
+let explicitLaunchDir: string | undefined;
 
 export async function initLaunchDir(): Promise<void> {
+  const explicit = await invoke<string | null>("get_launch_dir").catch(
+    () => null,
+  );
+  explicitLaunchDir = explicit ? explicit.replace(/\\/g, "/") : undefined;
   const dir =
-    (await invoke<string | null>("get_launch_dir").catch(() => null)) ??
+    explicit ??
     (await invoke<string>("workspace_current_dir").catch(() => null));
   cached = dir ? dir.replace(/\\/g, "/") : undefined;
 }
 
 export function getLaunchDir(): string | undefined {
   return cached;
+}
+
+export function getExplicitLaunchDir(): string | undefined {
+  return explicitLaunchDir;
 }
 
 /**

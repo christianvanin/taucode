@@ -73,16 +73,16 @@ fn resolve_launch_target(entries: Vec<LaunchEntry>) -> LaunchTarget {
         match entry {
             LaunchEntry::Dir(path) => {
                 if dir.is_none() {
-                    dir = Some(path.to_string_lossy().into_owned());
+                    dir = Some(crate::modules::fs::to_canon(&path));
                 }
             }
             LaunchEntry::File(path) => {
                 if dir.is_none() {
                     if let Some(parent) = path.parent() {
-                        dir = Some(parent.to_string_lossy().into_owned());
+                        dir = Some(crate::modules::fs::to_canon(parent));
                     }
                 }
-                files.push(path.to_string_lossy().into_owned());
+                files.push(crate::modules::fs::to_canon(&path));
             }
         }
     }
