@@ -19,7 +19,7 @@
 
 ## Why TauCode
 
-Most modern editors ship a full Chromium instance and hover around 1 GB of RAM at idle. TauCode runs on [Tauri 2](https://tauri.app) and a Rust backend (`WebView2` on Windows, `WebKit` on macOS and Linux), keeping idle memory usage around 60–120 MB while still giving you Monaco Editor, real LSP servers, an integrated terminal, and an isolated local AI runtime.
+Electron-based IDEs bundle a full Chromium instance per app. On Windows with an open workspace, the official Antigravity IDE sits around **1.58 GB private memory (~2.24 GB working set)** across 14 processes. TauCode runs on [Tauri 2](https://tauri.app) and a Rust backend (`WebView2` on Windows, `WebKit` on macOS and Linux) — the Rust core uses **~62 MB**, and the full app with WebView2 and an active terminal sits around **870 MB private (~1.21 GB working set)**, roughly **45% less RAM** in practice.
 
 Originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai).
 
