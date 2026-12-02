@@ -32,9 +32,10 @@ Originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai).
 - Built-in LSP manager in Settings with one-click downloads for `rust-analyzer`, `ruff`, `zls`, `clangd`, `lua-language-server`, and npm-based servers (`typescript-language-server`, `pyright`, `vscode-langservers-extracted`, `yaml-language-server`, `bash-language-server`, `intelephense`, `svelte-language-server`, `vue-language-server`) across Windows, macOS (`x86_64` and Apple Silicon), and Linux (`x86_64` and `aarch64`), plus system `PATH` detection for `gopls`, `ruby-lsp`, and `sourcekit-lsp`.
 - External formatter integration (`prettier`, `biome`, `rustfmt`).
 
-**Spaces & Multi-Pane Layout**
+**Spaces, Multi-Pane Layout & WSL (Windows)**
 - **Spaces** let you keep independent sets of open tabs, split layouts, and workspace roots in one window and switch between them instantly.
-- Recursive horizontal and vertical pane splitting, dockable side panels, and direct WSL filesystem browsing on Windows.
+- Recursive horizontal and vertical pane splitting and dockable side panels.
+- **First-class WSL support on Windows**: list installed distros, open workspaces directly inside a WSL distro, browse/search/grep files over `\\wsl.localhost`, run Git commands via `wsl.exe`, launch PTY terminals in your WSL login shell, and map paths automatically for the Antigravity runtime (note: LSP server spawning in WSL workspaces is not supported yet).
 
 **Integrated PTY Terminal**
 - Backed by `portable-pty` in Rust and `xterm.js` in the frontend, supporting multiple concurrent shells and split terminal tabs.
