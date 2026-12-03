@@ -4,7 +4,7 @@ import { LazyStore } from "@tauri-apps/plugin-store";
 
 export type ThemePref = "system" | "light" | "dark";
 
-export type LanguagePref = "it" | "en";
+export type LanguagePref = "it" | "en" | "fr" | "de" | "es";
 export const DEFAULT_LANGUAGE: LanguagePref = "it";
 
 export const DEFAULT_THEME_ID = "terax-default";
@@ -289,7 +289,9 @@ export async function loadPreferences(): Promise<Preferences> {
     theme: get<ThemePref>(KEY_THEME) ?? DEFAULT_PREFERENCES.theme,
     language: (() => {
       const v = get<string>(KEY_LANGUAGE);
-      return v === "en" || v === "it" ? (v as LanguagePref) : DEFAULT_PREFERENCES.language;
+      return v === "en" || v === "it" || v === "fr" || v === "de" || v === "es"
+        ? (v as LanguagePref)
+        : DEFAULT_PREFERENCES.language;
     })(),
     themeId: get<string>(KEY_THEME_ID) ?? DEFAULT_PREFERENCES.themeId,
     backgroundKind:

@@ -144,6 +144,19 @@ pub fn run() {
                 let _ = builtin_skills::sync_builtin_skills_if_updated(Some(&app_handle));
             });
 
+            #[cfg(target_os = "windows")]
+            if let Some(main) = _app.get_webview_window("main") {
+                let _ = main.with_webview(|webview| unsafe {
+                    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings;
+                    if let Ok(core) = webview.controller().CoreWebView2() {
+                        if let Ok(settings) = core.Settings() {
+                            let settings: ICoreWebView2Settings = settings;
+                            let _ = settings.SetAreDefaultContextMenusEnabled(false);
+                        }
+                    }
+                });
+            }
+
             #[cfg(debug_assertions)]
             if let Some(main) = _app.get_webview_window("main") {
                 main.open_devtools();

@@ -22,8 +22,10 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
+import { useTranslation } from "@/modules/i18n";
 
 export function ExtensionsSection() {
+  const { t } = useTranslation();
   const {
     extensions,
     isLoading,
@@ -70,10 +72,10 @@ export function ExtensionsSection() {
       });
       if (selected && typeof selected === "string") {
         await installZip(selected);
-        toast.success("Estensione installata con successo!");
+        toast.success(t("settings.extensions.installSuccess"));
       }
     } catch (err) {
-      toast.error(`Errore installazione estensione: ${err}`);
+      toast.error(t("settings.extensions.installError", { error: String(err) }));
     }
   };
 
@@ -83,11 +85,11 @@ export function ExtensionsSection() {
     setIsCloning(true);
     try {
       await installGit(trimmed);
-      toast.success("Estensione clonata e installata con successo!");
+      toast.success(t("settings.extensions.gitInstallSuccess"));
       setIsEnteringLink(false);
       setGitUrl("");
     } catch (err) {
-      toast.error(`Errore installazione: ${err}`);
+      toast.error(t("settings.extensions.gitInstallError", { error: String(err) }));
     } finally {
       setIsCloning(false);
     }
@@ -123,8 +125,8 @@ export function ExtensionsSection() {
       {/* Intestazione Sezione */}
       <div className="flex items-start justify-between gap-4">
         <SectionHeader
-          title="Estensioni"
-          description="Gestisci e potenzia TauCode con estensioni dedicate: schede personalizzate, sezioni impostazioni, skill AI e server MCP."
+          title={t("settings.extensions.title")}
+          description={t("settings.extensions.desc")}
         />
 
         {/* Spazio inserimento link inline oppure pulsante con menu */}
@@ -143,7 +145,7 @@ export function ExtensionsSection() {
                     setGitUrl("");
                   }
                 }}
-                placeholder="Incolla link repository (es. https://github.com/...)"
+                placeholder={t("settings.extensions.repoPlaceholder")}
                 className="h-7 w-80 text-xs bg-card border-border font-mono pr-7 pl-2.5 shadow-xs"
                 disabled={isCloning}
               />
@@ -164,7 +166,7 @@ export function ExtensionsSection() {
               className="h-7 px-3 text-xs gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
             >
               {isCloning ? <Spinner className="size-3" /> : null}
-              <span>{isCloning ? "Clonazione..." : "Installa"}</span>
+              <span>{isCloning ? t("settings.extensions.cloning") : t("settings.extensions.install")}</span>
             </Button>
             <Button
               variant="ghost"
@@ -175,7 +177,7 @@ export function ExtensionsSection() {
               }}
               disabled={isCloning}
               className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-              title="Annulla (Esc)"
+              title={t("settings.extensions.cancelShortcut")}
             >
               ✕
             </Button>
@@ -188,7 +190,7 @@ export function ExtensionsSection() {
                 className="h-7 text-xs gap-1.5 shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs cursor-pointer"
               >
                 <HugeiconsIcon icon={Add01Icon} size={13} strokeWidth={2} />
-                <span>Installa Estensione</span>
+                <span>{t("settings.extensions.installExtension")}</span>
                 <HugeiconsIcon icon={ArrowDown01Icon} size={11} className="opacity-70" />
               </Button>
             </DropdownMenuTrigger>
@@ -199,8 +201,8 @@ export function ExtensionsSection() {
               >
                 <HugeiconsIcon icon={Folder01Icon} size={15} className="text-muted-foreground shrink-0" />
                 <div className="flex flex-col">
-                  <span className="font-medium text-foreground">Importa da file</span>
-                  <span className="text-[10px] text-muted-foreground">Apri Esplora Risorse (.tauext, .zip)</span>
+                  <span className="font-medium text-foreground">{t("settings.extensions.importFromFile")}</span>
+                  <span className="text-[10px] text-muted-foreground">{t("settings.extensions.openFileExplorer")}</span>
                 </div>
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -211,8 +213,8 @@ export function ExtensionsSection() {
               >
                 <HugeiconsIcon icon={SourceCodeIcon} size={15} className="text-muted-foreground shrink-0" />
                 <div className="flex flex-col">
-                  <span className="font-medium text-foreground">Inserisci link</span>
-                  <span className="text-[10px] text-muted-foreground">Incolla URL repository</span>
+                  <span className="font-medium text-foreground">{t("settings.extensions.enterLink")}</span>
+                  <span className="text-[10px] text-muted-foreground">{t("settings.extensions.pasteRepoUrl")}</span>
                 </div>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -231,7 +233,7 @@ export function ExtensionsSection() {
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cerca estensioni per nome, id, autore..."
+            placeholder={t("settings.extensions.searchPlaceholder")}
             className="h-8 text-xs bg-card border-border pl-8"
           />
           {searchQuery && (
@@ -255,7 +257,7 @@ export function ExtensionsSection() {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            Tutte ({extensions.length})
+            {t("settings.extensions.filterAll", { count: extensions.length })}
           </button>
           <button
             type="button"
@@ -266,7 +268,7 @@ export function ExtensionsSection() {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            Abilitate ({enabledCount})
+            {t("settings.extensions.filterEnabled", { count: enabledCount })}
           </button>
           <button
             type="button"
@@ -277,7 +279,7 @@ export function ExtensionsSection() {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            Disabilitate ({disabledCount})
+            {t("settings.extensions.filterDisabled", { count: disabledCount })}
           </button>
         </div>
       </div>
@@ -287,7 +289,7 @@ export function ExtensionsSection() {
         <div className="p-3 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive text-xs flex items-center justify-between">
           <span>{error}</span>
           <Button variant="ghost" size="sm" onClick={loadExtensions} className="h-6 text-xs">
-            Riprova
+            {t("settings.extensions.retry")}
           </Button>
         </div>
       )}
@@ -296,7 +298,7 @@ export function ExtensionsSection() {
       {isLoading && extensions.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
           <Spinner className="size-6" />
-          <span className="text-xs">Caricamento estensioni in corso...</span>
+          <span className="text-xs">{t("settings.extensions.loading")}</span>
         </div>
       ) : filteredExtensions.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 rounded-lg border border-border bg-card text-center p-6 shadow-xs">
@@ -304,12 +306,12 @@ export function ExtensionsSection() {
             <HugeiconsIcon icon={PackageIcon} size={20} />
           </div>
           <h3 className="text-sm font-semibold text-foreground">
-            {searchQuery ? "Nessuna estensione corrispondente" : "Nessuna estensione installata"}
+            {searchQuery ? t("settings.extensions.noMatchTitle") : t("settings.extensions.emptyTitle")}
           </h3>
           <p className="text-xs text-muted-foreground mt-1 max-w-sm">
             {searchQuery
-              ? "Prova a modificare i filtri o il termine di ricerca inserito."
-              : "Puoi installare un'estensione locale in formato .tauext/.zip oppure clonarla direttamente da GitHub."}
+              ? t("settings.extensions.noMatchDesc")
+              : t("settings.extensions.emptyDesc")}
           </p>
           {!searchQuery && (
             <div className="mt-4">
@@ -326,7 +328,7 @@ export function ExtensionsSection() {
                         setGitUrl("");
                       }
                     }}
-                    placeholder="https://github.com/autore/estensione..."
+                    placeholder={t("settings.extensions.emptyRepoPlaceholder")}
                     className="h-7 w-72 text-xs bg-background border-border font-mono pl-2.5"
                     disabled={isCloning}
                     autoFocus
@@ -338,7 +340,7 @@ export function ExtensionsSection() {
                     className="h-7 px-3 text-xs gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
                   >
                     {isCloning ? <Spinner className="size-3" /> : null}
-                    <span>{isCloning ? "Clonazione..." : "Installa"}</span>
+                    <span>{isCloning ? t("settings.extensions.cloning") : t("settings.extensions.install")}</span>
                   </Button>
                   <Button
                     variant="ghost"
@@ -361,7 +363,7 @@ export function ExtensionsSection() {
                       className="h-7 text-xs gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
                     >
                       <HugeiconsIcon icon={Add01Icon} size={13} strokeWidth={2} />
-                      <span>Installa Estensione</span>
+                      <span>{t("settings.extensions.installExtension")}</span>
                       <HugeiconsIcon icon={ArrowDown01Icon} size={11} className="opacity-70" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -372,8 +374,8 @@ export function ExtensionsSection() {
                     >
                       <HugeiconsIcon icon={Folder01Icon} size={15} className="text-muted-foreground shrink-0" />
                       <div className="flex flex-col text-left">
-                        <span className="font-medium text-foreground">Importa da file</span>
-                        <span className="text-[10px] text-muted-foreground">Apri Esplora Risorse (.tauext, .zip)</span>
+                        <span className="font-medium text-foreground">{t("settings.extensions.importFromFile")}</span>
+                        <span className="text-[10px] text-muted-foreground">{t("settings.extensions.openFileExplorer")}</span>
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem
@@ -384,8 +386,8 @@ export function ExtensionsSection() {
                     >
                       <HugeiconsIcon icon={SourceCodeIcon} size={15} className="text-muted-foreground shrink-0" />
                       <div className="flex flex-col text-left">
-                        <span className="font-medium text-foreground">Inserisci link</span>
-                        <span className="text-[10px] text-muted-foreground">Incolla URL repository</span>
+                        <span className="font-medium text-foreground">{t("settings.extensions.enterLink")}</span>
+                        <span className="text-[10px] text-muted-foreground">{t("settings.extensions.pasteRepoUrl")}</span>
                       </div>
                     </DropdownMenuItem>
                   </DropdownMenuContent>

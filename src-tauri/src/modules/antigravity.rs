@@ -3600,7 +3600,7 @@ pub fn import_antigravity_skills(
                     Some(path) => temp_dir.join(path),
                     None => continue,
                 };
-                if f.name().ends_with('/') {
+                if f.is_dir() {
                     let _ = std::fs::create_dir_all(&outpath);
                 } else {
                     if let Some(p) = outpath.parent() {

@@ -8,12 +8,14 @@ import { getExtensionIconPath } from "../types";
 import { useExtensionsStore } from "../store";
 import { Delete02Icon, PackageIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useTranslation } from "@/modules/i18n";
 
 interface Props {
   extension: ExtensionInfo;
 }
 
 export function ExtensionCard({ extension }: Props) {
+  const { t } = useTranslation();
   const toggleExtension = useExtensionsStore((s) => s.toggleExtension);
   const uninstallExtension = useExtensionsStore((s) => s.uninstallExtension);
 
@@ -84,13 +86,13 @@ export function ExtensionCard({ extension }: Props) {
             </span>
             {extension.author && (
               <span className="text-[11px] text-muted-foreground">
-                di {extension.author}
+                {t("settings.extensions.byAuthor", { author: extension.author })}
               </span>
             )}
           </div>
 
           <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-            {extension.description || "Nessuna descrizione specificata."}
+            {extension.description || t("settings.extensions.noDescription")}
           </p>
         </div>
       </div>
@@ -101,12 +103,16 @@ export function ExtensionCard({ extension }: Props) {
           checked={extension.enabled}
           onCheckedChange={handleToggle}
           disabled={toggling || deleting}
-          title={extension.enabled ? "Disattiva estensione" : "Attiva estensione"}
+          title={
+            extension.enabled
+              ? t("settings.extensions.disableTooltip")
+              : t("settings.extensions.enableTooltip")
+          }
         />
 
         {confirmDelete ? (
           <div className="flex items-center gap-1.5 animate-in fade-in duration-150">
-            <span className="text-[11px] text-destructive font-medium">Elimina?</span>
+            <span className="text-[11px] text-destructive font-medium">{t("settings.extensions.confirmDelete")}</span>
             <Button
               variant="destructive"
               size="sm"
@@ -114,7 +120,7 @@ export function ExtensionCard({ extension }: Props) {
               disabled={deleting}
               className="h-6 px-2 text-[11px] cursor-pointer"
             >
-              {deleting ? "..." : "Sì"}
+              {deleting ? "..." : t("settings.extensions.yes")}
             </Button>
             <Button
               variant="outline"
@@ -123,7 +129,7 @@ export function ExtensionCard({ extension }: Props) {
               disabled={deleting}
               className="h-6 px-2 text-[11px] cursor-pointer"
             >
-              No
+              {t("settings.extensions.no")}
             </Button>
           </div>
         ) : (
@@ -133,7 +139,7 @@ export function ExtensionCard({ extension }: Props) {
             onClick={() => setConfirmDelete(true)}
             disabled={toggling || deleting}
             className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer transition-colors"
-            title="Disinstalla estensione"
+            title={t("settings.extensions.uninstallTooltip")}
           >
             <HugeiconsIcon icon={Delete02Icon} size={14} />
           </Button>

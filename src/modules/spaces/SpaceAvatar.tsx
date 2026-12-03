@@ -37,27 +37,30 @@ export function SpaceAvatar({ space, size = "sm", active, className }: Props) {
     );
   }
 
+  const hasCustomColor =
+    space.color != null && space.color >= 0;
   const accent = accentFor(space);
   return (
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center font-semibold leading-none select-none transition-transform active:translate-y-[0.5px]",
+        "flex shrink-0 items-center justify-center font-semibold leading-none select-none shadow-sm",
         SIZES[size],
-        active ? "" : "text-muted-foreground",
+        active
+          ? hasCustomColor
+            ? ""
+            : "bg-foreground/[0.07] text-foreground ring-1 ring-inset ring-foreground/[0.05]"
+          : "bg-foreground/[0.07] text-muted-foreground ring-1 ring-inset ring-foreground/[0.05]",
         className,
       )}
       style={
-        active
+        active && hasCustomColor
           ? {
               color: accent,
-              background: `linear-gradient(180deg, color-mix(in oklch, ${accent} 24%, transparent) 0%, color-mix(in oklch, ${accent} 14%, transparent) 100%)`,
-              boxShadow: `0 1.5px 0 0 color-mix(in oklch, ${accent} 35%, rgba(0,0,0,0.22)), 0 2px 3px -1px rgba(0,0,0,0.15), inset 0 1px 0.5px 0 rgba(255,255,255,0.45), inset 0 -1px 0.5px 0 rgba(0,0,0,0.1)`,
+              backgroundColor: `color-mix(in oklch, ${accent} 14%, transparent)`,
+              boxShadow: `inset 0 0 0 1px color-mix(in oklch, ${accent} 20%, transparent)`,
             }
-          : {
-              background: `linear-gradient(180deg, color-mix(in oklch, var(--muted) 95%, white) 0%, color-mix(in oklch, var(--muted) 90%, black) 100%)`,
-              boxShadow: `0 1.5px 0 0 rgba(0, 0, 0, 0.16), 0 2px 3px -1px rgba(0, 0, 0, 0.1), inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0.5px 0 rgba(0, 0, 0, 0.08)`,
-            }
+          : undefined
       }
     >
       {spaceInitial(space.name)}

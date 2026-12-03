@@ -5,3 +5,9 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: false
   msw: true
+overrides:
+  cross-spawn: "^7.1.0"
+  proxy-addr: ">=2.0.8"
+  source-map-js: ">=1.2.2"
+  "@modelcontextprotocol/sdk": ">=1.32.0"
+  smol-toml: ">=1.8.1"

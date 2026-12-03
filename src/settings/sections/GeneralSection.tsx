@@ -186,7 +186,9 @@ export function GeneralSection() {
         >
           <Select
             value={language}
-            onValueChange={(val) => void setLanguage(val as "it" | "en")}
+            onValueChange={(val) =>
+              void setLanguage(val as "it" | "en" | "fr" | "de" | "es")
+            }
           >
             <SelectTrigger className="w-36 h-8 text-xs">
               <SelectValue />
@@ -197,6 +199,15 @@ export function GeneralSection() {
               </SelectItem>
               <SelectItem value="en" className="text-xs">
                 {t("settings.general.langEnglish")}
+              </SelectItem>
+              <SelectItem value="fr" className="text-xs">
+                {t("settings.general.langFrench")}
+              </SelectItem>
+              <SelectItem value="de" className="text-xs">
+                {t("settings.general.langGerman")}
+              </SelectItem>
+              <SelectItem value="es" className="text-xs">
+                {t("settings.general.langSpanish")}
               </SelectItem>
             </SelectContent>
           </Select>

@@ -3,11 +3,17 @@ import { usePreferencesStore } from "@/modules/settings/preferences";
 import { setLanguage, type LanguagePref } from "@/modules/settings/store";
 import { en } from "./locales/en";
 import { it } from "./locales/it";
+import { fr } from "./locales/fr";
+import { de } from "./locales/de";
+import { es } from "./locales/es";
 import type { TranslationKey, TranslationParams, TranslationSchema } from "./types";
 
 const dictionaries: Record<LanguagePref, TranslationSchema> = {
   en,
   it,
+  fr,
+  de,
+  es,
 };
 
 function resolveKey(dict: Record<string, unknown>, path: string): string | null {
