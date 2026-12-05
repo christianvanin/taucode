@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -5,6 +8,21 @@ use tauri::{AppHandle, Emitter};
 
 // Embedding della directory builtin-skills direttamente nel binario di TauCode
 static BUILTIN_SKILLS_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/../builtin-skills");
+
+/// Restituisce true se il nome o la cartella corrisponde a una skill built-in incorporata in TauCode.
+pub fn is_taucode_builtin_skill(name: &str) -> bool {
+    let clean = name.trim().to_lowercase().replace(' ', "-").replace('_', "-");
+    if clean.is_empty() {
+        return false;
+    }
+    BUILTIN_SKILLS_DIR.dirs().any(|d| {
+        d.path()
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n.trim().to_lowercase().replace(' ', "-").replace('_', "-") == clean)
+            .unwrap_or(false)
+    })
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BuiltinSkillManifestItem {

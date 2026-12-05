@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import type { GroupImperativeHandle, PanelImperativeHandle } from "react-resizable-panels";
 import {
   ResizableHandle,
@@ -19,6 +22,7 @@ import {
   MIN_ANTIGRAVITY_PANEL_WIDTH,
 } from "@/modules/antigravity";
 import { CommandPalette, createCommandItems } from "@/modules/command-palette";
+import { useTranslation } from "@/modules/i18n";
 import {
   type EditorPaneHandle,
   NewEditorDialog,
@@ -2174,6 +2178,8 @@ listen<{
     void executeTauCodeAction("run");
   }, [executeTauCodeAction]);
 
+  const { t } = useTranslation();
+
   const commandPaletteItems = useMemo(
     () =>
       createCommandItems({
@@ -2205,6 +2211,8 @@ listen<{
         switchSpace: (id) => useSpaces.getState().setActive(id),
         openAntigravity: openAntigravityTab,
         openAntigravitySettings: () => void openAntigravitySettingsTab(),
+        openAiSettings: () => void openSettingsTab("ai"),
+        t,
       }),
     [
       spaceTabs,
@@ -2225,6 +2233,7 @@ listen<{
       openSettingsTab,
       activeSpaceId,
       handleNewSpace,
+      t,
     ],
   );
 

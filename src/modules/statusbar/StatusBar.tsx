@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { LspStatusPill } from "@/modules/lsp";
 import type { WorkspaceEnv } from "@/modules/workspace";
 import { CwdBreadcrumb } from "./CwdBreadcrumb";

@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { findLeafCwd } from "@/modules/terminal/lib/panes";

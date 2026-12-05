@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 //! Incremental Content-Length framing codec for the LSP base protocol.
 
 use std::fmt;

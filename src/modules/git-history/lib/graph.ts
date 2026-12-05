@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 // Lane-based graph layout for a linear git log.
 //
 // Input: commits ordered newest-first, each with parent SHAs.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { cn } from "@/lib/utils";
 import type { Model3dStats } from "../types";
 

@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import * as React from "react"
 import { Select as SelectPrimitive } from "radix-ui"
 

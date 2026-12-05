@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import {
   Command,
   CommandDialog,
@@ -9,7 +12,7 @@ import {
 } from "@/components/ui/command";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
-import { useTranslation } from "@/modules/i18n";
+import { useTranslation, type TranslationKey } from "@/modules/i18n";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import {
   getBindingTokens,
@@ -77,8 +80,10 @@ export function CommandPalette({
 
   const rankedCommands = useMemo(() => {
     if (parsed.mode !== "commands") return [];
-    return rankCommands(commandItems, parsed.term, mru);
-  }, [commandItems, parsed.term, parsed.mode, mru]);
+    return rankCommands(commandItems, parsed.term, mru, (group) =>
+      t(`commandPalette.groups.${group}` as TranslationKey),
+    );
+  }, [commandItems, parsed.term, parsed.mode, mru, t]);
 
   const resetPalette = useCallback(() => {
     setQuery("");
@@ -174,7 +179,7 @@ export function CommandPalette({
                   const rows = rankedCommands.filter((a) => a.group === group);
                   if (rows.length === 0) return null;
                   return (
-                    <CommandGroup key={group} heading={group}>
+                    <CommandGroup key={group} heading={t(`commandPalette.groups.${group}`)}>
                       {rows.map((item) => (
                         <ActionItem
                           key={item.id}
@@ -201,7 +206,7 @@ export function CommandPalette({
                     loading={content.loading}
                     error={content.error}
                     empty={content.results.length === 0}
-                    emptyLabel="No matches"
+                    emptyLabel={t("commandPalette.noMatches")}
                     onRetry={content.retry}
                   >
                     {content.results.map((hit) => (
@@ -228,15 +233,15 @@ export function CommandPalette({
                 )}
               </CommandGroup>
             ) : parsed.mode === "history" ? (
-              <CommandGroup heading="Command history">
+              <CommandGroup heading={t("commandPalette.commandHistory")}>
                 {!insertCommand ? (
-                  <StatusItem label="Open a terminal to run history" />
+                  <StatusItem label={t("commandPalette.openTerminalForHistory")} />
                 ) : (
                   <AsyncBody
                     loading={history.loading}
                     error={history.error}
                     empty={history.results.length === 0}
-                    emptyLabel="No history"
+                    emptyLabel={t("commandPalette.noHistory")}
                     onRetry={history.retry}
                   >
                     {history.results.map((cmd) => (
@@ -261,7 +266,7 @@ export function CommandPalette({
                 )}
               </CommandGroup>
             ) : (
-              <CommandGroup heading="Search modes">
+              <CommandGroup heading={t("commandPalette.searchModes")}>
                 {MODE_HINTS.map((hint) => (
                   <CommandItem
                     key={hint.sigil}
@@ -272,7 +277,7 @@ export function CommandPalette({
                     <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
                       {hint.sigil}
                     </kbd>
-                    <span>{hint.label}</span>
+                    <span>{t(hint.labelKey)}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -288,13 +293,19 @@ function rankCommands(
   items: PaletteItem[],
   term: string,
   mru: Record<string, number>,
+  translateGroup: (group: PaletteItem["group"]) => string,
 ): PaletteItem[] {
   if (!term) {
     return [...items].sort((a, b) => mruRank(mru, b.id) - mruRank(mru, a.id));
   }
   const scored: { item: PaletteItem; s: number }[] = [];
   for (const item of items) {
-    const s = fuzzyBest(term, [item.title, item.group, ...(item.keywords ?? [])]);
+    const s = fuzzyBest(term, [
+      item.title,
+      item.group,
+      translateGroup(item.group),
+      ...(item.keywords ?? []),
+    ]);
     if (s !== null) scored.push({ item, s });
   }
   scored.sort(
@@ -355,17 +366,18 @@ function AsyncBody({
   onRetry: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   if (error) {
     return (
       <>
-        <StatusItem label="Search failed" tone="error" />
+        <StatusItem label={t("commandPalette.searchFailed")} tone="error" />
         <CommandItem value="retry" onSelect={onRetry} className="text-[12.5px]">
-          <span>Retry</span>
+          <span>{t("commandPalette.retry")}</span>
         </CommandItem>
       </>
     );
   }
-  if (empty && loading) return <StatusItem label="Searching..." />;
+  if (empty && loading) return <StatusItem label={t("commandPalette.searching")} />;
   if (empty) return <StatusItem label={emptyLabel} />;
   return <>{children}</>;
 }

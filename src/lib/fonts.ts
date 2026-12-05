@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 const NERD_FONT_CANDIDATES = [
   "JetBrainsMono Nerd Font",
   "JetBrainsMono Nerd Font Mono",

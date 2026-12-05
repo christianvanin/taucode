@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 /**
  * Monaco Editor setup — must be executed (imported) before any
  * <Editor> component from @monaco-editor/react is rendered.
@@ -86,6 +89,37 @@ monaco.languages.registerDocumentFormattingEditProvider("jsonc", {
 });
 
 // ---------------------------------------------------------------------------
-// 5. Custom Translation Widget is initialized per editor instance in EditorPane.tsx
+// 5. Configure built-in TypeScript/JavaScript worker defaults
+// ---------------------------------------------------------------------------
+// Monaco's isolated in-memory TS worker cannot read tsconfig.json paths or
+// node_modules on disk, which causes false-positive TS2792/TS2307 module
+// resolution errors. Keep syntax validation enabled and leave project-wide
+// semantic diagnostics to the real TypeScript LSP when installed.
+const tsCompilerOptions: monaco.typescript.CompilerOptions = {
+  target: monaco.typescript.ScriptTarget.ESNext,
+  module: monaco.typescript.ModuleKind.ESNext,
+  moduleResolution: monaco.typescript.ModuleResolutionKind.NodeJs,
+  jsx: monaco.typescript.JsxEmit.ReactJSX,
+  allowNonTsExtensions: true,
+  allowJs: true,
+  esModuleInterop: true,
+  allowSyntheticDefaultImports: true,
+  resolveJsonModule: true,
+  noEmit: true,
+};
+
+monaco.typescript.typescriptDefaults.setCompilerOptions(tsCompilerOptions);
+monaco.typescript.javascriptDefaults.setCompilerOptions(tsCompilerOptions);
+
+const tsDiagnosticsOptions: monaco.typescript.DiagnosticsOptions = {
+  noSemanticValidation: true,
+  noSyntaxValidation: false,
+};
+
+monaco.typescript.typescriptDefaults.setDiagnosticsOptions(tsDiagnosticsOptions);
+monaco.typescript.javascriptDefaults.setDiagnosticsOptions(tsDiagnosticsOptions);
+
+// ---------------------------------------------------------------------------
+// 6. Custom Translation Widget is initialized per editor instance in EditorPane.tsx
 // ---------------------------------------------------------------------------
 

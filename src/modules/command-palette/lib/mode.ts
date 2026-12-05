@@ -1,3 +1,7 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
+import type { TranslationKey } from "@/modules/i18n";
 import type { PaletteMode } from "../types";
 
 export type ParsedQuery = {
@@ -21,7 +25,7 @@ export function parseQuery(raw: string): ParsedQuery {
   return { mode: "commands", term: raw.trim(), raw };
 }
 
-export const MODE_HINTS: ReadonlyArray<{ sigil: string; label: string }> = [
-  { sigil: ">", label: "Search command history" },
-  { sigil: "#", label: "Find text in files" },
+export const MODE_HINTS: ReadonlyArray<{ sigil: string; labelKey: TranslationKey }> = [
+  { sigil: ">", labelKey: "commandPalette.hintHistory" },
+  { sigil: "#", labelKey: "commandPalette.hintContent" },
 ];

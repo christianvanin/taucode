@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { invoke } from "@tauri-apps/api/core";
 import { getExplicitLaunchDir } from "@/lib/launchDir";
 import { native } from "@/lib/native";

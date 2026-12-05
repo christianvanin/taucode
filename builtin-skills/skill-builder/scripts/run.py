@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+
+# Copyright (c) 2026 christianvanin
+# Licensed under the GNU GPLv3 (see LICENSE).
+
 """
 run.py - Unified non-blocking CLI runner for skill-builder.
 Enables scaffolding (init), validation (validate), trigger testing (test-trigger),

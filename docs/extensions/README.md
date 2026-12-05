@@ -50,7 +50,7 @@ Every extension must include a `taucode-extension.json` file in its root directo
   "displayName": "CSV Data Visualizer & Editor",
   "version": "1.0.0",
   "description": "Interactive data grid and chart visualizer for CSV and TSV files",
-  "author": "Crynta",
+  "author": "christianvanin",
   "icon": {
     "light": "icon-light.svg",
     "dark": "icon-dark.svg"

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import type * as THREE from "three";
 
 export type Model3dStats = {

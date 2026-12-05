@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { useState, useEffect, useMemo, useRef } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";

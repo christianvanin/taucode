@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+
+# Copyright (c) 2026 christianvanin
+# Licensed under the GNU GPLv3 (see LICENSE).
+
 """
 validate_skill.py - Validates skill structure, frontmatter, triggers, relative links, Python scripts, and skill.json.
 Supports automated repairs with the --fix flag.

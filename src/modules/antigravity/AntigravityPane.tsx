@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { useEffect, useRef, useState, useCallback, memo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -15,6 +18,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useTheme } from "@/modules/theme";
+import { useTranslation } from "@/modules/i18n";
 import type { WorkspaceEnv } from "@/modules/workspace";
 
 interface Props {
@@ -166,6 +170,7 @@ function AntigravityPaneComponent({
   onRunInTerminal,
   onCloseTerminal,
 }: Props) {
+  const { t } = useTranslation();
   const [status, setStatus] = useState<AntigravityStatus | null>(null);
   const [checking, setChecking] = useState(true);
   const [installing, setInstalling] = useState(false);
@@ -924,7 +929,7 @@ function AntigravityPaneComponent({
         {checking && (
           <div className="flex h-full flex-col items-center justify-center p-6 text-center">
             <HugeiconsIcon icon={Loading03Icon} size={28} className="animate-spin text-primary mb-3" />
-            <p className="text-xs text-muted-foreground">Verifica ambiente locale Antigravity...</p>
+            <p className="text-xs text-muted-foreground">{t("antigravityPane.checkingEnv")}</p>
           </div>
         )}
 
@@ -935,7 +940,7 @@ function AntigravityPaneComponent({
               <HugeiconsIcon icon={AlertCircleIcon} size={24} strokeWidth={2} />
             </div>
             <h3 className="mb-1 text-sm font-semibold text-foreground">
-              Errore di connessione / installazione
+              {t("antigravityPane.connectionErrorTitle")}
             </h3>
             <p className="mb-4 max-w-[340px] text-xs text-muted-foreground leading-relaxed break-words">
               {error}
@@ -948,7 +953,7 @@ function AntigravityPaneComponent({
                 className="gap-1.5 text-xs shadow-sm hover:bg-accent"
               >
                 <HugeiconsIcon icon={Refresh01Icon} size={13} />
-                Riprova
+                {t("antigravityPane.retry")}
               </Button>
               <Button
                 size="sm"
@@ -956,7 +961,7 @@ function AntigravityPaneComponent({
                 className="gap-1.5 text-xs shadow-sm"
               >
                 <HugeiconsIcon icon={Download01Icon} size={13} />
-                Scarica / Reinstalla
+                {t("antigravityPane.downloadReinstall")}
               </Button>
             </div>
           </div>
@@ -973,12 +978,12 @@ function AntigravityPaneComponent({
               />
             </div>
             <h3 className="mb-1.5 text-base font-semibold text-foreground">
-              {installing ? "Configurazione motore AI Antigravity" : "Installa Antigravity nell'IDE"}
+              {installing ? t("antigravityPane.configuringEngine") : t("antigravityPane.installTitle")}
             </h3>
             <p className="mb-4 max-w-[340px] text-xs leading-relaxed text-muted-foreground">
               {installing
-                ? "Download e configurazione del runtime locale isolato in corso..."
-                : "Questo IDE utilizza una copia dedicata e isolata di Antigravity nei propri dati locali."}
+                ? t("antigravityPane.configuringDesc")
+                : t("antigravityPane.installDesc")}
             </p>
 
             {installing && (
@@ -990,12 +995,12 @@ function AntigravityPaneComponent({
                   />
                 </div>
                 <div className="flex justify-between items-center text-[11px] text-muted-foreground font-mono">
-                  <span>{downloadProgress?.phase === "installing" ? "Installazione in corso..." : `${(downloadProgress?.percentage ?? 0).toFixed(0)}%`}</span>
+                  <span>{downloadProgress?.phase === "installing" ? t("antigravityPane.installingPhase") : `${(downloadProgress?.percentage ?? 0).toFixed(0)}%`}</span>
                   <span>
                     {downloadProgress
                       ? `${(downloadProgress.downloaded / (1024 * 1024)).toFixed(1)} MB` +
                         (downloadProgress.total ? ` / ${(downloadProgress.total / (1024 * 1024)).toFixed(1)} MB` : "")
-                      : "Preparazione..."}
+                      : t("antigravityPane.preparing")}
                   </span>
                 </div>
               </div>
@@ -1009,7 +1014,7 @@ function AntigravityPaneComponent({
                   className="gap-2 px-6 text-xs font-medium shadow-sm transition-all"
                 >
                   <HugeiconsIcon icon={Download01Icon} size={15} strokeWidth={2} />
-                  Installa ora
+                  {t("antigravityPane.installNow")}
                 </Button>
               </div>
             )}
@@ -1027,10 +1032,10 @@ function AntigravityPaneComponent({
               />
             </div>
             <h3 className="mb-1 text-sm font-semibold text-foreground">
-              Avvio del motore Antigravity dedicato
+              {t("antigravityPane.startingTitle")}
             </h3>
             <p className="max-w-[280px] text-xs text-muted-foreground leading-relaxed">
-              Inizializzazione del processo locale isolato...
+              {t("antigravityPane.startingDesc")}
             </p>
           </div>
         )}
@@ -1041,12 +1046,12 @@ function AntigravityPaneComponent({
             {!iframeLoaded && (
               <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/80 backdrop-blur-sm pointer-events-none transition-opacity duration-300">
                 <HugeiconsIcon icon={Loading03Icon} size={22} className="animate-spin text-primary mb-2" />
-                <span className="text-xs text-muted-foreground font-medium">Caricamento workspace...</span>
+                <span className="text-xs text-muted-foreground font-medium">{t("antigravityPane.loadingWorkspace")}</span>
               </div>
             )}
             {iframeError && (
               <div className="absolute top-0 inset-x-0 z-20 p-3 bg-destructive/10 border-b border-destructive/20 text-destructive text-xs">
-                <strong>Errore Iframe:</strong> {iframeError}
+                <strong>{t("antigravityPane.iframeErrorPrefix")}</strong> {iframeError}
               </div>
             )}
             <iframe

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 /**
  * Maps file extension (lower-case, without the dot) to a Monaco language ID.
  * Monaco has built-in support for these languages; unknown extensions fall

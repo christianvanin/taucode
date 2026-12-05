@@ -2,8 +2,8 @@
 name = "taucode"
 version = "1.0.14"
 description = "TauCode — an open-source AI-native developer environment"
-authors = ["crynta"]
-license-file = "../LICENSE"
+authors = ["christianvanin", "crynta"]
+license = "GPL-3.0-only"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

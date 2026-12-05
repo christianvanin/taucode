@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import {
   EDITOR_THEME_AUTO,
   EDITOR_THEME_MODE,

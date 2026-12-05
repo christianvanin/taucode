@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 mod da_filter;
 mod session;
 pub(crate) mod shell_init;

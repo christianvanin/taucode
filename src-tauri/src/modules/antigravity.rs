@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -2144,14 +2147,20 @@ pub const DEFAULT_GEMINI_SKILLS: &[&str] = &[
     "antigravity_guide",
     "antigravity-guide",
     "automation",
+    "conversations",
     "generative_ui",
+    "mcp-app-development",
+    "migrate-agent-settings",
     "migrate-workflows",
+    "native_swarm",
     "permissioned-github",
     "plugin",
     "run-workflow",
+    "swarm",
+    "swarm_monitor",
+    "swarm_narrator",
+    "swarm_pane",
     "ui-plugin-navigation",
-    "taucode-tabs",
-    "skill-builder",
 ];
 
 pub fn is_default_gemini_skill(name: &str) -> bool {
@@ -2309,7 +2318,10 @@ pub fn list_antigravity_skills(app: AppHandle) -> Result<Vec<SkillInfo>, String>
                     let folder_clean = folder_name.trim().to_lowercase();
                     let folder_norm = folder_clean.replace(' ', "-").replace('_', "-");
 
-                    if deleted_skills.contains(&folder_clean) || deleted_skills.contains(&folder_norm) {
+                    let is_builtin = crate::modules::builtin_skills::is_taucode_builtin_skill(&folder_name);
+                    if !is_builtin && !is_default_gemini_skill(&folder_name)
+                        && (deleted_skills.contains(&folder_clean) || deleted_skills.contains(&folder_norm))
+                    {
                         let _ = std::fs::remove_dir_all(&path);
                         continue;
                     }
@@ -2330,7 +2342,13 @@ pub fn list_antigravity_skills(app: AppHandle) -> Result<Vec<SkillInfo>, String>
                     let name_clean = name.trim().to_lowercase();
                     let name_norm = name_clean.replace(' ', "-").replace('_', "-");
 
-                    if deleted_skills.contains(&name_clean) || deleted_skills.contains(&name_norm) {
+                    let is_builtin = crate::modules::builtin_skills::is_taucode_builtin_skill(&folder_name)
+                        || crate::modules::builtin_skills::is_taucode_builtin_skill(&name);
+                    let is_antigravity_default = !is_builtin
+                        && (is_default_gemini_skill(&folder_name) || is_default_gemini_skill(&name));
+                    let is_default = is_builtin || is_antigravity_default;
+
+                    if !is_default && (deleted_skills.contains(&name_clean) || deleted_skills.contains(&name_norm)) {
                         let _ = std::fs::remove_dir_all(&path);
                         continue;
                     }
@@ -2340,9 +2358,10 @@ pub fn list_antigravity_skills(app: AppHandle) -> Result<Vec<SkillInfo>, String>
                     }
                     seen.insert(name_norm);
 
-                    let is_default = is_default_gemini_skill(&folder_name) || is_default_gemini_skill(&name);
-                    if is_default || folder.to_lowercase() == "built-in" || folder.to_lowercase() == "builtin" {
+                    if is_builtin {
                         folder = "Built-in".to_string();
+                    } else if is_antigravity_default {
+                        folder = "Antigravity".to_string();
                     }
 
                     let (ext_id, ext_name) = {
@@ -2600,6 +2619,22 @@ pub fn rename_antigravity_skill_folder(
 
 #[tauri::command]
 pub fn delete_antigravity_skill(app: AppHandle, name: String, dir: Option<String>) -> Result<(), String> {
+    let dir_folder_name = dir
+        .as_deref()
+        .and_then(|d| std::path::Path::new(d).file_name())
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+
+    let is_protected = crate::modules::builtin_skills::is_taucode_builtin_skill(&name)
+        || is_default_gemini_skill(&name)
+        || (!dir_folder_name.is_empty()
+            && (crate::modules::builtin_skills::is_taucode_builtin_skill(dir_folder_name)
+                || is_default_gemini_skill(dir_folder_name)));
+
+    if is_protected {
+        return Err("Le skill di sistema (Antigravity e Built-in) non possono essere eliminate.".to_string());
+    }
+
     let clean_name = name.trim().to_lowercase();
     let kebab_name = clean_name.replace(' ', "-").replace('_', "-");
     let snake_name = clean_name.replace(' ', "_").replace('-', "_");

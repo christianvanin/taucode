@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { lazy, Suspense } from "react";
 import type { ComponentProps } from "react";
 import type { GitHistoryStack as GitHistoryStackType } from "./GitHistoryStack";

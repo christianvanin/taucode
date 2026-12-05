@@ -1,3 +1,6 @@
+# Copyright 2026 Crynta
+# Modified in 2026 by christianvanin
+
 # terax-shell-integration (PowerShell)
 # Emits OSC 7 (cwd) + OSC 133 A/B/C/D so the host tracks cwd and prompt
 # boundaries. C comes from a PSConsoleHostReadLine wrapper (PowerShell has no

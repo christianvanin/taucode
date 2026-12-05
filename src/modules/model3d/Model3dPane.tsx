@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useThreeScene } from "./hooks/useThreeScene";

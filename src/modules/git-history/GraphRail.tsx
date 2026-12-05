@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { memo, type ReactElement } from "react";
 import type { GraphEdge, GraphRow } from "./lib/graph";
 

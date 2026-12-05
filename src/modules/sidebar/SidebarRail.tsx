@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/modules/i18n";
 import { FolderGitTwoIcon, FolderTreeIcon } from "@hugeicons/core-free-icons";

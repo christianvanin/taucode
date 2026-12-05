@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 /**
  * Monaco Editor theme definitions — mirrors the CodeMirror palette list.
  * Every theme maps directly to the colours defined in cmThemes.ts so the

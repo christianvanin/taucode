@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Tab } from "./useTabs";
 import { normalizeFsPath } from "@/modules/explorer/lib/useFileTree";

@@ -14,6 +14,7 @@ Welcome to the technical and architectural documentation hub for **TauCode**, th
 | **Local API Bridge** | [`architecture/api-proxy.md`](architecture/api-proxy.md) | The built-in Rust HTTP bridge (`127.0.0.1:8085`) enabling programmatic control of tabs, terminals, and screenshots for AI agents. |
 | **LSP & Editor System** | [`architecture/lsp-and-editor.md`](architecture/lsp-and-editor.md) | Monaco Editor configuration, Language Server Protocol (LSP) discovery, formatters, and diagnostics. |
 | **Spaces & Terminal Engine** | [`architecture/spaces-and-terminal.md`](architecture/spaces-and-terminal.md) | Multi-workspace ("Spaces") management, flexible layout panels, and high-performance `portable-pty` terminals. |
+| **Licensing & Notices** | [`licensing.md`](licensing.md) | GNU GPLv3 licensing terms, upstream Apache 2.0 attribution (`Crynta`), and source file copyright header conventions. |
 
 ---
 
@@ -34,3 +35,15 @@ TauCode is designed around a modular, secure two-tier architecture:
 - **Flexible Panel System**: Infinite horizontal/vertical splitting, sidebar docking, and draggable tabs.
 - **Advanced Code Editor**: Monaco Editor (v0.56+) with Language Server Protocol client, syntax highlighting, and external formatters (Prettier, Biome, rustfmt).
 - **Extension Host (`ExtensionTabHost`)**: Sandboxed iframe execution environment communicating through a strictly typed `postMessage` protocol.
+
+---
+
+## License
+
+This project is licensed under the [GNU General Public License v3.0 (GPLv3)](../LICENSE).
+
+- **Open Source Use:** You are free to use, modify, and distribute this project under the terms of the GPLv3. Any distributed derivative work must also be released under the GPLv3 with full source code.
+- **Commercial / Proprietary Licensing:** Commercial or proprietary licenses to monetize this project outside the terms of the GPLv3 are **not currently granted**.
+
+### Third-Party Notices
+This project is a derivative work based on original code by **Crynta**, licensed under the Apache License, Version 2.0. See [LICENSE-CRYNTA.txt](../LICENSE-CRYNTA.txt) for the full upstream license and copyright notice, or read [`licensing.md`](licensing.md) for full compliance details.

@@ -1,20 +1,34 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 /**
  * Utility e costanti per la gestione delle Skill di Antigravity
  */
+
+export const TAUCODE_BUILTIN_SKILLS = [
+  "taucode-tabs",
+  "skill-builder",
+] as const;
 
 export const DEFAULT_GEMINI_SKILLS = [
   "agy-customizations",
   "antigravity_guide",
   "antigravity-guide",
   "automation",
+  "conversations",
   "generative_ui",
+  "mcp-app-development",
+  "migrate-agent-settings",
   "migrate-workflows",
+  "native_swarm",
   "permissioned-github",
   "plugin",
   "run-workflow",
+  "swarm",
+  "swarm_monitor",
+  "swarm_narrator",
+  "swarm_pane",
   "ui-plugin-navigation",
-  "taucode-tabs",
-  "skill-builder",
 ] as const;
 
 export interface SkillInfo {
@@ -71,11 +85,7 @@ export function openSkillAsWorkspace(payload: OpenSkillProjectPayload): void {
   );
 }
 
-/**
- * Verifica se un nome o un percorso file appartiene a una Skill predefinita di Gemini.
- * Le skill predefinite sono di sistema e protette (sola lettura, non modificabili, non eliminabili).
- */
-export function isDefaultGeminiSkill(nameOrPath: string | null | undefined): boolean {
+function matchesSkillList(nameOrPath: string | null | undefined, list: readonly string[]): boolean {
   if (!nameOrPath) return false;
   const clean = nameOrPath.trim().toLowerCase().replace(/\\/g, "/");
 
@@ -85,9 +95,7 @@ export function isDefaultGeminiSkill(nameOrPath: string | null | undefined): boo
     .trim()
     .replace(/_/g, "-");
 
-  if (
-    DEFAULT_GEMINI_SKILLS.some((s) => s.toLowerCase().replace(/_/g, "-") === strippedName)
-  ) {
+  if (list.some((s) => s.toLowerCase().replace(/_/g, "-") === strippedName)) {
     return true;
   }
 
@@ -95,14 +103,34 @@ export function isDefaultGeminiSkill(nameOrPath: string | null | undefined): boo
   const match = clean.match(/(?:^|\/)skills\/([^/]+)/);
   if (match?.[1]) {
     const folder = match[1].toLowerCase().replace(/_/g, "-");
-    if (
-      DEFAULT_GEMINI_SKILLS.some((s) => s.toLowerCase().replace(/_/g, "-") === folder)
-    ) {
+    if (list.some((s) => s.toLowerCase().replace(/_/g, "-") === folder)) {
       return true;
     }
   }
 
   return false;
+}
+
+/**
+ * Verifica se un nome o un percorso file appartiene a una Skill built-in di TauCode.
+ */
+export function isTaucodeBuiltinSkill(nameOrPath: string | null | undefined): boolean {
+  return matchesSkillList(nameOrPath, TAUCODE_BUILTIN_SKILLS);
+}
+
+/**
+ * Verifica se un nome o un percorso file appartiene a una Skill predefinita di Antigravity.
+ */
+export function isAntigravityDefaultSkill(nameOrPath: string | null | undefined): boolean {
+  return !isTaucodeBuiltinSkill(nameOrPath) && matchesSkillList(nameOrPath, DEFAULT_GEMINI_SKILLS);
+}
+
+/**
+ * Verifica se un nome o un percorso file appartiene a una Skill predefinita di sistema (Antigravity o Built-in).
+ * Le skill predefinite sono di sistema e protette (sola lettura, non modificabili, non eliminabili).
+ */
+export function isDefaultGeminiSkill(nameOrPath: string | null | undefined): boolean {
+  return isTaucodeBuiltinSkill(nameOrPath) || isAntigravityDefaultSkill(nameOrPath);
 }
 
 /**

@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 // WebKitGTK can't read external copies, so the native plugin is Linux-only and
 // lazy-loaded to keep it out of the mac/win bundle.
 const IS_LINUX =

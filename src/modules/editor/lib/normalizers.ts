@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 /**
  * Pure, lightweight normalizers and pretty-printers for SVG/XML and JSON.
  * Zero external dependencies.

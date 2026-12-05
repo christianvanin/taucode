@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { IS_MAC, MOD_PROP } from "@/lib/platform";
 
 /**

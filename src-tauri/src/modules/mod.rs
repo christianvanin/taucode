@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 pub mod fs;
 pub mod git;
 pub mod history;

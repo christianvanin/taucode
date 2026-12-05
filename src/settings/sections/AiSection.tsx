@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useTranslation } from "@/modules/i18n";
 import { invoke } from "@tauri-apps/api/core";
@@ -56,7 +59,8 @@ import {
   type McpServerInfo,
   type SkillProjectInfo,
   openSkillAsWorkspace,
-  isDefaultGeminiSkill,
+  isTaucodeBuiltinSkill,
+  isAntigravityDefaultSkill,
 } from "@/modules/antigravity/skillUtils";
 
 interface ImportSkillResult {
@@ -185,22 +189,31 @@ export function AiSection() {
     };
   }, [loadStatus, loadSkills, loadMcpServers]);
 
-  // Raggruppamento delle skill per cartella (con cartelle dedicate per ciascuna estensione e Built-in)
+  // Raggruppamento delle skill per cartella (con cartelle dedicate per Antigravity, Built-in ed estensioni)
   const groupedSkills = useMemo(() => {
     const map: Record<string, SkillInfo[]> = {};
     for (const skill of skills) {
       const isBuiltin =
-        skill.is_default ||
+        isTaucodeBuiltinSkill(skill.name) ||
+        isTaucodeBuiltinSkill(skill.path) ||
         skill.folder?.toLowerCase() === "built-in" ||
-        skill.folder?.toLowerCase() === "builtin" ||
-        isDefaultGeminiSkill(skill.name);
+        skill.folder?.toLowerCase() === "builtin";
+
+      const isAntigravity =
+        !isBuiltin &&
+        (isAntigravityDefaultSkill(skill.name) ||
+          isAntigravityDefaultSkill(skill.path) ||
+          skill.folder?.toLowerCase() === "antigravity" ||
+          skill.is_default);
 
       const folder =
         skill.extension_name || skill.extension_id
           ? (skill.extension_name || skill.extension_id)!
           : isBuiltin
             ? "Built-in"
-            : skill.folder?.trim() || "Generali";
+            : isAntigravity
+              ? "Antigravity"
+              : skill.folder?.trim() || "Generali";
       if (!map[folder]) map[folder] = [];
       map[folder].push(skill);
     }
@@ -212,6 +225,8 @@ export function AiSection() {
     return keys.sort((a, b) => {
       if (a === "Built-in") return -1;
       if (b === "Built-in") return 1;
+      if (a === "Antigravity") return -1;
+      if (b === "Antigravity") return 1;
       const aIsExt = groupedSkills[a]?.some((s) => Boolean(s.extension_id || s.extension_name));
       const bIsExt = groupedSkills[b]?.some((s) => Boolean(s.extension_id || s.extension_name));
       if (!aIsExt && bIsExt) return -1;
@@ -936,6 +951,7 @@ export function AiSection() {
               const someEnabled = folderSkills.some((s) => s.enabled);
               const isExpanded = expandedFolders[folder] !== false; // Aperte di default
               const isExt = folderSkills.some((s) => Boolean(s.extension_id || s.extension_name));
+              const isSystemFolder = folder === "Antigravity" || folder === "Built-in";
 
               return (
                 <div
@@ -967,7 +983,7 @@ export function AiSection() {
 
                     {/* AZIONI E MASTER SWITCH */}
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {!isExt && (
+                      {!isExt && !isSystemFolder && (
                         <>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -1012,7 +1028,7 @@ export function AiSection() {
                             Aggiungi
                           </Button>
 
-                          {folder !== "Generali" && folder !== "Built-in" && (
+                          {folder !== "Generali" && !isSystemFolder && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -1027,7 +1043,7 @@ export function AiSection() {
                       )}
 
                       {/* MASTER SWITCH DELLA CARTELLA */}
-                      <div className={`flex items-center gap-2 ${!isExt ? "pl-2 border-l border-border/60" : ""}`}>
+                      <div className={`flex items-center gap-2 ${!isExt && !isSystemFolder ? "pl-2 border-l border-border/60" : ""}`}>
                         <span className="text-[10.5px] font-medium text-muted-foreground">
                           {allEnabled ? "Tutte attive" : someEnabled ? "Parziali" : "Disattivate"}
                         </span>
@@ -1047,7 +1063,9 @@ export function AiSection() {
                   {/* ELENCO DELLE SKILL DELLA CARTELLA */}
                   {isExpanded && (
                     <div className="p-2.5 flex flex-col gap-2 bg-muted/30 dark:bg-card/40">
-                      {folderSkills.map((skill) => (
+                      {folderSkills.map((skill) => {
+                        const isProtectedSkill = skill.is_default || isSystemFolder;
+                        return (
                         <div
                           key={skill.name}
                           className={`flex items-start justify-between gap-4 rounded-lg border px-3 py-2.5 transition-colors shadow-xs hover:border-foreground/30 ${
@@ -1092,10 +1110,10 @@ export function AiSection() {
                               title="Apri e modifica la skill come Workspace nell'editor con Antigravity"
                             >
                               <HugeiconsIcon icon={SourceCodeIcon} size={13} strokeWidth={2} />
-                              <span>{skill.is_default ? "Esplora" : "Modifica"}</span>
+                              <span>{isProtectedSkill ? "Esplora" : "Modifica"}</span>
                             </Button>
 
-                            {!skill.extension_id && (
+                            {!skill.extension_id && !isProtectedSkill && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -1108,7 +1126,8 @@ export function AiSection() {
                             )}
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

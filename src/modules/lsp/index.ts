@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 export { LspStatusPill } from "./components/LspStatusPill";
 export { detectBinary, redetectBinary } from "./lib/detect";
 export {

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { useCallback } from "react";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { setLanguage, type LanguagePref } from "@/modules/settings/store";

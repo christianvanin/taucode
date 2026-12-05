@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 export type RemoteWebHost = "github" | "gitlab" | "bitbucket";
 
 export type RemoteWebInfo = {

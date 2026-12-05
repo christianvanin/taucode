@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SettingsTab as AppSettingsTab } from "@/modules/tabs/lib/useTabs";
 import { usePreferencesStore } from "@/modules/settings/preferences";

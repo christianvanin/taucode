@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+
+# Copyright (c) 2026 christianvanin
+# Licensed under the GNU GPLv3 (see LICENSE).
+
 """
 init_skill.py - Initializes the modular structure for a new Antigravity / TauCode IDE skill.
 Supports archetypes (workflow, tool-wrapper, reviewer, minimal), category folders,

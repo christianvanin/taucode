@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 const ESC: u8 = 0x1b;
 const LBRACKET: u8 = 0x5b;
 const FINAL_C: u8 = 0x63;

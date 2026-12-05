@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 //! Windows Job Object with KILL_ON_JOB_CLOSE for child process trees.
 //! Dropping the handle kills the whole tree, the only reliable orphan guard
 //! on Windows.

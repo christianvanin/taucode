@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { useCallback, useMemo } from "react";
 import { native } from "@/lib/native";
 import type { SidebarViewId } from "@/modules/sidebar";

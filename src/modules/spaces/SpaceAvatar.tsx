@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { cn } from "@/lib/utils";
 import type { SpaceMeta } from "./lib/store";
 import { accentFor, spaceInitial } from "./lib/spaceColor";

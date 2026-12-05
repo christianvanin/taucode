@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { IS_WINDOWS } from "@/lib/platform";
 
 // Quote only when needed, so a clean path stays verbatim for bracketed paste

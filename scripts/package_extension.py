@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 christianvanin
+# Licensed under the GNU GPLv3 (see LICENSE).
+
 """
 TauCode Extension Packager (.tauext)
 Packages a TauCode extension into a .tauext archive for installation and distribution.

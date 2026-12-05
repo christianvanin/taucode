@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { type ComponentProps, Suspense, lazy } from "react";
 import type { SvgStack as SvgStackType } from "./SvgStack";
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 const DEFAULT_BYTE_CAP = 1024 * 1024;
 const DEFAULT_BLOCK_SIZE = 16 * 1024;
 

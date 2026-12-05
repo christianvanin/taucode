@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+
+# Copyright (c) 2026 christianvanin
+# Licensed under the GNU GPLv3 (see LICENSE).
+
 """
 package_skill.py - Validates and exports a skill as a compressed distributable archive (.skill or .zip).
 Zero external dependencies (Python standard library only).

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { IS_WINDOWS } from "@/lib/platform";
 import { native, type DirEntry } from "@/lib/native";
 import type { TauCodeActionType, TauCodeConfig } from "./types";

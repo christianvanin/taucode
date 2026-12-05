@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { highlightingFor, indentUnit, language } from "@codemirror/language";
 import {
   type Extension,

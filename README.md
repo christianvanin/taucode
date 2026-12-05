@@ -127,13 +127,16 @@ docs/                   # Architecture notes and extension specs
 - [LSP and Editor Bridge](docs/architecture/lsp-and-editor.md)
 - [Spaces and Terminal](docs/architecture/spaces-and-terminal.md)
 - [Extension System](docs/extensions/README.md) · [Manifest Reference](docs/extensions/manifest-reference.md)
+- [Licensing & Third-Party Notices](docs/licensing.md)
 
 ---
 
 ## License
 
-TauCode is distributed under a custom license — see [LICENSE](LICENSE) for the full text.
+This project is licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
 
-- Free to use, modify, and redistribute for non-commercial purposes (derived distributions must change the name and logo).
-- Using TauCode as your daily editor on commercial projects is unrestricted.
-- Direct commercial resale or monetization of TauCode itself requires explicit licensing from the author.
+- **Open Source Use:** You are free to use, modify, and distribute this project under the terms of the GPLv3. Any distributed derivative work must also be released under the GPLv3 with full source code.
+- **Commercial / Proprietary Licensing:** Commercial or proprietary licenses to monetize this project outside the terms of the GPLv3 are **not currently granted**.
+
+### Third-Party Notices
+This project is a derivative work based on original code by **Crynta**, licensed under the Apache License, Version 2.0. See [LICENSE-CRYNTA.txt](LICENSE-CRYNTA.txt) for the full upstream license and copyright notice.

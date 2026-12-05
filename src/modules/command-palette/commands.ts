@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import type { SearchTarget } from "@/modules/header";
 import { MAX_PANES_PER_TAB, type Tab } from "@/modules/tabs";
 import { leafIds } from "@/modules/terminal";
@@ -23,6 +26,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ExtensionRegistry } from "@/modules/extensions/ExtensionRegistry";
+import { tStatic, type TranslationKey, type TranslationParams } from "@/modules/i18n";
 import type { PaletteItem } from "./types";
 
 export const COMMAND_GROUPS = [
@@ -64,8 +68,10 @@ export type CommandPaletteActionContext = {
   switchSpace: (id: string) => void;
   openAntigravity: () => void;
   openAntigravitySettings?: () => void;
-compileProject?: () => void;
+  openAiSettings?: () => void;
+  compileProject?: () => void;
   runProject?: () => void;
+  t?: (key: TranslationKey, params?: TranslationParams) => string;
 };
 
 const noop = () => {};
@@ -73,6 +79,7 @@ const noop = () => {};
 export function createCommandItems(
   ctx: CommandPaletteActionContext,
 ): PaletteItem[] {
+  const tr = ctx.t ?? tStatic;
   const activeTab = ctx.tabs.find((tab) => tab.id === ctx.activeId);
   const activeTerminalTab = activeTab?.kind === "terminal" ? activeTab : null;
   const activePaneCount = activeTerminalTab
@@ -81,23 +88,23 @@ export function createCommandItems(
   const onlyOneTab = ctx.tabs.length < 2;
   const noWorkspaceRoot = !ctx.explorerRoot && !ctx.home;
   const splitDisabled = !activeTerminalTab
-    ? "No terminal tab"
+    ? tr("commandPalette.disabled.noTerminalTab")
     : activePaneCount >= MAX_PANES_PER_TAB
-      ? "Pane limit"
+      ? tr("commandPalette.disabled.paneLimit")
       : undefined;
   const closeDisabled =
-    onlyOneTab && activePaneCount < 2 ? "Last tab" : undefined;
+    onlyOneTab && activePaneCount < 2 ? tr("commandPalette.disabled.lastTab") : undefined;
 
   return [
     ...(ctx.compileProject
       ? [
           {
             id: "taucode.compile",
-            title: "TauCode: Compile Project",
+            title: tr("commandPalette.commands.compileProject"),
             group: "Build" as const,
             keywords: ["compile", "build", "taucode", "sh", "bat"],
             icon: HammerIcon,
-            disabledReason: !ctx.explorerRoot ? "No project open" : undefined,
+            disabledReason: !ctx.explorerRoot ? tr("commandPalette.disabled.noProjectOpen") : undefined,
             run: ctx.compileProject,
           },
         ]
@@ -106,18 +113,18 @@ export function createCommandItems(
       ? [
           {
             id: "taucode.run",
-            title: "TauCode: Run Project",
+            title: tr("commandPalette.commands.runProject"),
             group: "Build" as const,
             keywords: ["run", "exec", "start", "taucode", "sh", "bat"],
             icon: PlayIcon,
-            disabledReason: !ctx.explorerRoot ? "No project open" : undefined,
+            disabledReason: !ctx.explorerRoot ? tr("commandPalette.disabled.noProjectOpen") : undefined,
             run: ctx.runProject,
           },
         ]
       : []),
     {
       id: "antigravity.open",
-      title: "Open Antigravity",
+      title: tr("commandPalette.commands.openAntigravity"),
       group: "View",
       keywords: ["ai", "antigravity", "agent", "chat"],
       icon: Settings01Icon,
@@ -125,7 +132,7 @@ export function createCommandItems(
     },
     {
       id: "antigravity.openSettings",
-      title: "Open Antigravity Settings",
+      title: tr("commandPalette.commands.openAntigravitySettings"),
       group: "View",
       keywords: ["ai", "antigravity", "agent", "settings", "config"],
       icon: Settings01Icon,
@@ -133,13 +140,13 @@ export function createCommandItems(
     },
     {
       id: "antigravity.skills",
-      title: "Antigravity: Manage & Create AI Skills",
+      title: tr("commandPalette.commands.manageAiSkills"),
       group: "View",
       keywords: ["ai", "antigravity", "skills", "playbook", "runbook", "prompt"],
       icon: SourceCodeIcon,
       run: () => {
-        if (ctx.openAntigravitySettings) {
-          ctx.openAntigravitySettings();
+        if (ctx.openAiSettings) {
+          ctx.openAiSettings();
         } else {
           ctx.openSettings();
         }
@@ -147,13 +154,13 @@ export function createCommandItems(
     },
     {
       id: "antigravity.importSkills",
-      title: "Antigravity: Import / Load Skills from Disk",
+      title: tr("commandPalette.commands.importAiSkills"),
       group: "View",
       keywords: ["ai", "antigravity", "skills", "import", "load", "carica", "cartella", "zip", "pack"],
       icon: FolderUploadIcon,
       run: () => {
-        if (ctx.openAntigravitySettings) {
-          ctx.openAntigravitySettings();
+        if (ctx.openAiSettings) {
+          ctx.openAiSettings();
         } else {
           ctx.openSettings();
         }
@@ -162,7 +169,7 @@ export function createCommandItems(
 
     {
       id: "settings.open",
-      title: "Open settings",
+      title: tr("commandPalette.commands.openSettings"),
       group: "General",
       keywords: ["preferences", "config"],
       icon: Settings01Icon,
@@ -171,7 +178,7 @@ export function createCommandItems(
     },
     {
       id: "shortcuts.open",
-      title: "Keyboard shortcuts",
+      title: tr("commandPalette.commands.keyboardShortcuts"),
       group: "General",
       keywords: ["keys", "keybindings", "settings"],
       icon: KeyboardIcon,
@@ -179,7 +186,7 @@ export function createCommandItems(
     },
     {
       id: "spaces.overview",
-      title: "Spaces: Overview",
+      title: tr("commandPalette.commands.spacesOverview"),
       group: "Spaces",
       keywords: ["spaces", "sessions", "overview", "organize", "manage", "move"],
       icon: DashboardSquare01Icon,
@@ -187,7 +194,7 @@ export function createCommandItems(
     },
     {
       id: "spaces.new",
-      title: "New Space",
+      title: tr("commandPalette.commands.newSpace"),
       group: "Spaces",
       keywords: ["space", "session", "workspace", "group", "create"],
       icon: DashboardSquare01Icon,
@@ -195,17 +202,17 @@ export function createCommandItems(
     },
     ...ctx.spaces.map((sp) => ({
       id: `spaces.switch.${sp.id}`,
-      title: `Switch to ${sp.name}`,
+      title: tr("commandPalette.commands.switchToSpace", { name: sp.name }),
       group: "Spaces" as const,
       keywords: ["space", "switch", "session", sp.name],
       icon: DashboardSquare01Icon,
       disabledReason:
-        sp.id === ctx.activeSpaceId ? "Current space" : undefined,
+        sp.id === ctx.activeSpaceId ? tr("commandPalette.disabled.currentSpace") : undefined,
       run: () => ctx.switchSpace(sp.id),
     })),
     {
       id: "tab.new",
-      title: "New terminal",
+      title: tr("commandPalette.commands.newTerminal"),
       group: "Tabs",
       keywords: ["shell", "terminal", "new tab"],
       icon: TerminalIcon,
@@ -214,7 +221,7 @@ export function createCommandItems(
     },
     {
       id: "tab.newPrivate",
-      title: "New private terminal",
+      title: tr("commandPalette.commands.newPrivateTerminal"),
       group: "Tabs",
       keywords: ["privacy", "private", "incognito", "hidden from ai"],
       icon: IncognitoIcon,
@@ -223,17 +230,17 @@ export function createCommandItems(
     },
     {
       id: "tab.newEditor",
-      title: "New editor tab",
+      title: tr("commandPalette.commands.newEditorTab"),
       group: "Tabs",
       keywords: ["file", "editor", "create"],
       icon: FileEditIcon,
       shortcutId: "tab.newEditor",
-      disabledReason: noWorkspaceRoot ? "No workspace root" : undefined,
+      disabledReason: noWorkspaceRoot ? tr("commandPalette.noWorkspaceRoot") : undefined,
       run: ctx.openNewEditor,
     },
     {
       id: "tab.newPreview",
-      title: "New web preview",
+      title: tr("commandPalette.commands.newWebPreview"),
       group: "Tabs",
       keywords: ["browser", "web", "localhost", "preview"],
       icon: Globe02Icon,
@@ -242,7 +249,7 @@ export function createCommandItems(
     },
     {
       id: "tab.close",
-      title: "Close tab or pane",
+      title: tr("commandPalette.commands.closeTabOrPane"),
       group: "Tabs",
       keywords: ["close", "remove", "pane"],
       icon: Cancel01Icon,
@@ -252,7 +259,7 @@ export function createCommandItems(
     },
     {
       id: "pane.splitRight",
-      title: "Split pane right",
+      title: tr("commandPalette.commands.splitPaneRight"),
       group: "Panes",
       keywords: ["terminal", "pane", "split", "right", "column"],
       icon: LayoutTwoColumnIcon,
@@ -262,7 +269,7 @@ export function createCommandItems(
     },
     {
       id: "pane.splitDown",
-      title: "Split pane down",
+      title: tr("commandPalette.commands.splitPaneDown"),
       group: "Panes",
       keywords: ["terminal", "pane", "split", "down", "row"],
       icon: LayoutTwoRowIcon,
@@ -272,7 +279,7 @@ export function createCommandItems(
     },
     {
       id: "git.graph",
-      title: "Open git graph",
+      title: tr("commandPalette.commands.openGitGraph"),
       group: "Git",
       keywords: ["git", "graph", "history", "log", "commits"],
       icon: SourceCodeIcon,
@@ -280,7 +287,7 @@ export function createCommandItems(
     },
     {
       id: "git.source",
-      title: "Toggle source control",
+      title: tr("commandPalette.commands.toggleSourceControl"),
       group: "Git",
       keywords: ["git", "source control", "changes", "staging", "diff"],
       icon: SourceCodeIcon,
@@ -289,7 +296,7 @@ export function createCommandItems(
     },
     {
       id: "search.content",
-      title: "Find content in files",
+      title: tr("commandPalette.commands.findContentInFiles"),
       group: "Search",
       keywords: ["grep", "ripgrep", "text", "contents", "search in files"],
       icon: FileSearchIcon,
@@ -298,7 +305,7 @@ export function createCommandItems(
     },
     {
       id: "history.open",
-      title: "Search command history",
+      title: tr("commandPalette.commands.searchCommandHistory"),
       group: "Search",
       keywords: ["history", "shell", "rerun", "previous commands"],
       icon: TerminalIcon,
@@ -307,27 +314,27 @@ export function createCommandItems(
     },
     {
       id: "search.focus",
-      title: "Find in current tab",
+      title: tr("commandPalette.commands.findInCurrentTab"),
       group: "Search",
       keywords: ["find", "terminal", "editor", "current"],
       icon: Search01Icon,
       shortcutId: "search.focus",
-      disabledReason: ctx.searchTarget ? undefined : "No searchable view",
+      disabledReason: ctx.searchTarget ? undefined : tr("commandPalette.disabled.noSearchableView"),
       run: ctx.focusSearch,
     },
     {
       id: "explorer.search",
-      title: "Search files by name",
+      title: tr("commandPalette.commands.searchFilesByName"),
       group: "Search",
       keywords: ["explorer", "workspace", "file", "open"],
       icon: Search01Icon,
       shortcutId: "explorer.search",
-      disabledReason: ctx.explorerRoot ? undefined : "No workspace root",
+      disabledReason: ctx.explorerRoot ? undefined : tr("commandPalette.noWorkspaceRoot"),
       run: ctx.focusExplorerSearch,
     },
     {
       id: "sidebar.toggle",
-      title: "Toggle file explorer",
+      title: tr("commandPalette.commands.toggleFileExplorer"),
       group: "View",
       keywords: ["sidebar", "files", "explorer"],
       icon: SidebarLeftIcon,
@@ -336,7 +343,7 @@ export function createCommandItems(
     },
     {
       id: "view.toggleFullscreen",
-      title: "Toggle full screen",
+      title: tr("commandPalette.commands.toggleFullScreen"),
       group: "View",
       keywords: ["fullscreen", "schermo intero", "full", "screen", "f11"],
       icon: DashboardSquare01Icon,

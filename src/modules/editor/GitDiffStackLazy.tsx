@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import type { ComponentProps } from "react";
 import { lazy, Suspense } from "react";
 import type { GitDiffStack as GitDiffStackType } from "./GitDiffStack";

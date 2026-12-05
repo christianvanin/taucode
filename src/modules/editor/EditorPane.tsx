@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 // Side-effect: configures Monaco workers, loader, and themes before any
 // Editor component is instantiated.
 import "./lib/monacoSetup";
@@ -512,34 +515,22 @@ export const EditorPane = memo(
         lspActiveRef.current = true;
       }
 
-      // Ensure find-widget hover tooltips stay single-line
+      // Strip native title attributes inside the find widget to avoid multi-line browser tooltips
       const editorDom = editor.getDomNode();
       if (editorDom) {
-        const cleanHovers = () => {
+        const cleanFindWidgetTitles = () => {
           const els = editorDom.querySelectorAll(".find-widget [title]");
           for (const el of els) el.removeAttribute("title");
-
-          const hovers = document.querySelectorAll(".monaco-hover, .monaco-editor-hover");
-          for (const hover of hovers) {
-            const text = hover.textContent || "";
-            if (text.includes("Close")) {
-              const target = (hover.querySelector(".monaco-hover-content") || hover) as HTMLElement;
-              if (target && target.textContent !== "Close") {
-                target.textContent = "Close";
-              }
-            }
-          }
         };
-        const observer = new MutationObserver(cleanHovers);
-        observer.observe(document.body, {
+        cleanFindWidgetTitles();
+        const observer = new MutationObserver(cleanFindWidgetTitles);
+        observer.observe(editorDom, {
           childList: true,
           subtree: true,
-          characterData: true,
         });
-
-        return () => {
+        editor.onDidDispose(() => {
           observer.disconnect();
-        };
+        });
       }
     }, [doc.status, langId, themeId]);
 

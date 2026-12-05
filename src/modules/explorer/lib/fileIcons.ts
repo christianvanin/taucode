@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 /**
  * Default file icon associations
  * Keys are icon file basenames

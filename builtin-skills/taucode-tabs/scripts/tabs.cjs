@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 /**
  * CLI Helper deterministico per la gestione delle tab e del terminale in TauCode IDE.
  * Comunica direttamente con il server proxy locale di TauCode (porta 8085).

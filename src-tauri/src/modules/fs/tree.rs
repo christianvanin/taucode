@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::UNIX_EPOCH;

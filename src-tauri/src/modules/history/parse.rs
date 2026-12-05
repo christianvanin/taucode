@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 // Pure parsing + ranking for shell history. No I/O here so the formats stay
 // unit-tested. zsh metafies bytes >= 0x80 in its histfile (Meta 0x83 followed
 // by byte ^ 0x20); callers demetafy raw bytes before handing us a string.

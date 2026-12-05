@@ -1,3 +1,6 @@
+// Copyright (c) 2026 christianvanin
+// Licensed under the GNU GPLv3 (see LICENSE).
+
 import { create } from "zustand";
 
 const STORAGE_KEY_OPEN = "terax:antigravity:sidepanel:open";

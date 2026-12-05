@@ -1,3 +1,6 @@
+// Copyright 2026 Crynta
+// Modified in 2026 by christianvanin
+
 import { cn, isMarkdownPath, isSvgPath } from "@/lib/utils";
 import { MarkdownViewToggle } from "@/modules/markdown";
 import { SvgViewToggle } from "@/modules/svg";
