@@ -4,6 +4,13 @@
 import { useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useExtensionsStore } from "../store";
+import { useTheme } from "@/modules/theme";
+import { setTheme, type ThemePref } from "@/modules/settings/store";
+import {
+  emitExtensionMessage,
+  subscribeExtensionMessage,
+  useExtensionOverlayStore,
+} from "../overlayStore";
 import type { ExtensionTab } from "@/modules/tabs/lib/useTabs";
 import { Button } from "@/components/ui/button";
 import { Loading03Icon, PackageIcon } from "@hugeicons/core-free-icons";
@@ -24,6 +31,7 @@ export function ExtensionTabHost({
   onOpenFile,
   onRunInTerminal,
 }: ExtensionTabHostProps) {
+  const { resolvedMode } = useTheme();
   const extensions = useExtensionsStore((state) => state.extensions);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [loading, setLoading] = useState(true);
@@ -55,10 +63,23 @@ export function ExtensionTabHost({
     setError(null);
   }, [extension, isEnabled, tabContrib, tab.extensionId, tab.tabContributionId]);
 
+  useEffect(() => {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "taucode:themeChanged", payload: { theme: resolvedMode } },
+      "*",
+    );
+  }, [resolvedMode]);
+
   // Gestione messaggi bidirezionali con l'iframe dell'estensione
   useEffect(() => {
+    const extensionId = tab.extensionId;
+    const senderId = `tab:${tab.tabContributionId}:${tab.id}`;
+
     const handleMessage = (event: MessageEvent) => {
       if (!event.data || typeof event.data !== "object") return;
+      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) {
+        return;
+      }
       const { type, payload } = event.data;
 
       switch (type) {
@@ -80,14 +101,78 @@ export function ExtensionTabHost({
         case "taucode:ready":
           sendInitPayload();
           break;
+        case "taucode:storageGet": {
+          const key = String(payload?.key ?? "");
+          const requestId = payload?.requestId;
+          let value: unknown = null;
+          try {
+            const raw = localStorage.getItem(`taucode:ext:${extensionId}:${key}`);
+            value = raw !== null ? JSON.parse(raw) : null;
+          } catch {
+            value = null;
+          }
+          iframeRef.current?.contentWindow?.postMessage(
+            { type: "taucode:storageValue", payload: { requestId, key, value } },
+            "*",
+          );
+          break;
+        }
+        case "taucode:storageSet": {
+          const key = String(payload?.key ?? "");
+          try {
+            localStorage.setItem(
+              `taucode:ext:${extensionId}:${key}`,
+              JSON.stringify(payload?.value ?? null),
+            );
+          } catch {
+            // ignore quota errors
+          }
+          break;
+        }
+        case "taucode:broadcast":
+          emitExtensionMessage(extensionId, senderId, payload?.data);
+          break;
+        case "taucode:setBackgroundActive":
+          useExtensionOverlayStore
+            .getState()
+            .setBackgroundActive(extensionId, String(payload?.overlayId ?? "background"), Boolean(payload?.active));
+          break;
+        case "taucode:setCssVars":
+          if (payload?.vars && typeof payload.vars === "object") {
+            useExtensionOverlayStore
+              .getState()
+              .setExtensionCssVars(extensionId, payload.vars as Record<string, string>);
+          }
+          break;
+        case "taucode:clearCssVars":
+          useExtensionOverlayStore.getState().clearExtensionCssVars(extensionId);
+          break;
+        case "taucode:setThemeMode": {
+          const mode = payload?.mode;
+          if (mode === "light" || mode === "dark" || mode === "system") {
+            void setTheme(mode as ThemePref);
+          }
+          break;
+        }
         default:
           break;
       }
     };
 
+    const unsub = subscribeExtensionMessage((msg) => {
+      if (msg.extensionId !== extensionId || msg.fromId === senderId) return;
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: "taucode:message", payload: { fromOverlayId: msg.fromId, data: msg.data } },
+        "*",
+      );
+    });
+
     window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, [onOpenFile, onRunInTerminal, onClose, workspaceRoot]);
+    return () => {
+      window.removeEventListener("message", handleMessage);
+      unsub();
+    };
+  }, [tab.extensionId, tab.tabContributionId, tab.id, onOpenFile, onRunInTerminal, onClose, workspaceRoot]);
 
   const sendInitPayload = () => {
     if (!iframeRef.current?.contentWindow) return;

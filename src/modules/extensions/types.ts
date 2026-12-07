@@ -48,12 +48,36 @@ export interface ExtensionCommandContribution {
   icon?: string;
 }
 
+export interface ExtensionOverlayContribution {
+  id: string;
+  title?: string;
+  placement: "background" | "drawer-right" | "drawer-left" | "floating";
+  entry: string;
+  defaultVisible?: boolean;
+  width?: number;
+  height?: number;
+  zIndex?: number;
+  pointerEvents?: "none" | "auto";
+  shortcut?: string;
+}
+
+export interface ExtensionHeaderActionContribution {
+  id: string;
+  title: string;
+  tooltip?: string;
+  icon?: string;
+  action: string;
+  toggleOverlay?: string;
+}
+
 export interface ExtensionContributes {
   tabs?: ExtensionTabContribution[];
   settings?: ExtensionSettingsContribution[];
   skills?: ExtensionSkillContribution[];
   mcpServers?: Record<string, ExtensionMcpServerContribution>;
   commands?: ExtensionCommandContribution[];
+  overlays?: ExtensionOverlayContribution[];
+  headerActions?: ExtensionHeaderActionContribution[];
 }
 
 export type ExtensionIcon =

@@ -404,6 +404,9 @@ export const fr: TranslationSchema = {
       upToDate: "TauCode est à jour",
       downloading: "Téléchargement ({percentage}%)...",
       installRestart: "Installer et redémarrer",
+      releaseNotes: "Notes de version :",
+      autoUpdateOnLaunch: "Mise à jour automatique au démarrage",
+      autoUpdateOnLaunchDesc: "Rechercher automatiquement de nouvelles versions à l'ouverture de l'application.",
     },
     editor: {
       title: "Éditeur",

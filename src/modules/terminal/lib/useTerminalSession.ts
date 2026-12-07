@@ -3,6 +3,7 @@
 
 import { ensureMonoFontsLoaded } from "@/lib/fonts";
 import { usePreferencesStore } from "@/modules/settings/preferences";
+import { useOverlayStore } from "@/modules/extensions/overlayStore";
 import { invoke } from "@tauri-apps/api/core";
 import type { SearchAddon } from "@xterm/addon-search";
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -723,9 +724,13 @@ export function useTerminalSession({
     applyCursorBlink(cursorBlink);
   }, [cursorBlink]);
 
-  const bgActive = usePreferencesStore(
+  const bgImageActive = usePreferencesStore(
     (p) => p.backgroundKind === "image" && !!p.backgroundImageId,
   );
+  const extBgActive = useOverlayStore(
+    (s) => Object.keys(s.activeBackgrounds).length > 0,
+  );
+  const bgActive = bgImageActive || extBgActive;
   useEffect(() => {
     applyBackgroundActive(bgActive);
   }, [bgActive]);

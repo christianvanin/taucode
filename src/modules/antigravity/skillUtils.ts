@@ -8,6 +8,7 @@
 export const TAUCODE_BUILTIN_SKILLS = [
   "taucode-tabs",
   "skill-builder",
+  "extension-builder",
 ] as const;
 
 export const DEFAULT_GEMINI_SKILLS = [

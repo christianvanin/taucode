@@ -1,0 +1,10 @@
+{
+  "name": "extension-builder",
+  "folder": "Built-in",
+  "description": "Creates, scaffolds, integrates, and validates modular extensions for TauCode IDE (tabs, overlays, backgrounds, header actions, commands, settings, skills, and MCP servers).",
+  "scripts": {
+    "run": "python scripts/run.py",
+    "init": "python scripts/init_extension.py",
+    "validate": "python scripts/validate_extension.py"
+  }
+}

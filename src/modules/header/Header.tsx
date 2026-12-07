@@ -11,11 +11,18 @@ import { TabBar } from "@/modules/tabs";
 import {
   CommandIcon,
   HammerIcon,
+  PackageIcon,
   PlayIcon,
   Settings01Icon,
   SidebarLeftIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { ExtensionRegistry } from "@/modules/extensions/ExtensionRegistry";
+import { useExtensionsStore } from "@/modules/extensions/store";
+import { useExtensionOverlayStore } from "@/modules/extensions/overlayStore";
+import { getExtensionIconPath } from "@/modules/extensions/types";
+import { useTheme } from "@/modules/theme";
 import {
   type ReactNode,
   type RefObject,
@@ -128,7 +135,7 @@ export function Header({
     <div
       ref={rootRef}
       data-tauri-drag-region
-      className={`flex h-10 shrink-0 items-center gap-2 border-b border-border/60 bg-card select-none ${
+      className={`taucode-chrome flex h-10 shrink-0 items-center gap-2 border-b border-border/60 bg-card select-none ${
         IS_MAC ? "pr-2 pl-20" : "pr-0 pl-2"
       }`}
     >
@@ -233,6 +240,8 @@ export function Header({
 
       <SearchInline ref={searchRef} target={searchTarget} compact={compact} />
 
+      <ExtensionHeaderActions />
+
       {onToggleAntigravitySidePanel && (
         <Button
           variant="ghost"
@@ -264,5 +273,98 @@ export function Header({
         </>
       )}
     </div>
+  );
+}
+
+function ExtensionHeaderActions() {
+  const extensions = useExtensionsStore((s) => s.extensions);
+  const visibleMap = useExtensionOverlayStore((s) => s.visibleMap);
+  const toggleOverlay = useExtensionOverlayStore((s) => s.toggleOverlay);
+  const { resolvedMode } = useTheme();
+  const actions = ExtensionRegistry.getActiveHeaderActions(extensions);
+
+  if (actions.length === 0) return null;
+
+  return (
+    <>
+      {actions.map(({ extension, action }) => {
+        const targetOverlayId =
+          action.toggleOverlay ||
+          (action.action.startsWith("overlay:")
+            ? action.action.slice("overlay:".length)
+            : null);
+
+        const overlayDef = targetOverlayId
+          ? extension.contributes?.overlays?.find((o) => o.id === targetOverlayId)
+          : undefined;
+        const defaultVis =
+          overlayDef?.defaultVisible ?? overlayDef?.placement === "background";
+        const key = targetOverlayId ? `${extension.id}:${targetOverlayId}` : "";
+        const isActive = Boolean(
+          targetOverlayId &&
+            (visibleMap[key] !== undefined ? visibleMap[key] : defaultVis),
+        );
+
+        let iconSrc: string | null = null;
+        if (action.icon && (action.icon.includes(".") || action.icon.includes("/"))) {
+          const clean = action.icon.replace(/^[\\/]/, "");
+          iconSrc = convertFileSrc(
+            `${extension.dir_path}/${clean}`.replace(/\\/g, "/"),
+          )
+            .replace(/%2F/gi, "/")
+            .replace(/%5C/gi, "/");
+        } else {
+          const extIcon = getExtensionIconPath(extension, resolvedMode);
+          if (extIcon) {
+            iconSrc = convertFileSrc(extIcon.replace(/\\/g, "/"))
+              .replace(/%2F/gi, "/")
+              .replace(/%5C/gi, "/");
+          }
+        }
+
+        const handleClick = () => {
+          if (targetOverlayId) {
+            toggleOverlay(extension.id, targetOverlayId, defaultVis);
+          } else {
+            window.dispatchEvent(
+              new CustomEvent("taucode:extension-command", {
+                detail: {
+                  extensionId: extension.id,
+                  commandId: action.id,
+                  action: action.action,
+                },
+              }),
+            );
+          }
+        };
+
+        return (
+          <Button
+            key={`${extension.id}:${action.id}`}
+            variant="ghost"
+            size="icon"
+            onClick={handleClick}
+            className={cn(
+              "size-7 shrink-0 rounded-md transition-colors cursor-pointer",
+              isActive
+                ? "bg-accent text-foreground"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+            title={action.tooltip || action.title}
+            aria-label={action.title}
+          >
+            {iconSrc ? (
+              <img
+                src={iconSrc}
+                alt={action.title}
+                className="size-4 object-contain"
+              />
+            ) : (
+              <HugeiconsIcon icon={PackageIcon} size={14} strokeWidth={1.75} />
+            )}
+          </Button>
+        );
+      })}
+    </>
   );
 }

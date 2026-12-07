@@ -620,7 +620,7 @@ export function GeneralSection() {
 
             {updateStatus === "available" && updateInfo?.body && (
               <div className="mt-3 rounded-lg border border-border/40 bg-muted/40 p-3 text-[11px] text-muted-foreground">
-                <div className="mb-1.5 font-medium text-foreground">Note di rilascio:</div>
+                <div className="mb-1.5 font-medium text-foreground">{t("settings.general.releaseNotes")}</div>
                 <div className="max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed pr-1">
                   {updateInfo.body.trim()}
                 </div>
@@ -636,10 +636,10 @@ export function GeneralSection() {
             <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-3">
               <div className="flex flex-col gap-0.5">
                 <span className="text-[12px] font-medium text-foreground">
-                  Aggiornamento automatico all'avvio
+                  {t("settings.general.autoUpdateOnLaunch")}
                 </span>
                 <span className="text-[11px] text-muted-foreground">
-                  Verifica automaticamente la disponibilità di nuove versioni all'apertura dell'app.
+                  {t("settings.general.autoUpdateOnLaunchDesc")}
                 </span>
               </div>
               <Switch

@@ -3,6 +3,7 @@
 
 import { resolveFontFamily } from "@/lib/fonts";
 import { usePreferencesStore } from "@/modules/settings/preferences";
+import { useOverlayStore } from "@/modules/extensions/overlayStore";
 import { buildTerminalTheme } from "@/styles/terminalTheme";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
@@ -170,7 +171,8 @@ const MCR_BG_INACTIVE = 1;
 function bgActive(
   prefs: ReturnType<typeof usePreferencesStore.getState>,
 ): boolean {
-  return prefs.backgroundKind === "image" && !!prefs.backgroundImageId;
+  const hasExtBg = Object.keys(useOverlayStore.getState().activeBackgrounds).length > 0;
+  return hasExtBg || (prefs.backgroundKind === "image" && !!prefs.backgroundImageId);
 }
 
 function termOptions() {
@@ -186,15 +188,30 @@ function termOptions() {
     cursorInactiveStyle: "outline" as const,
     scrollback: prefs.terminalScrollback,
     allowProposedApi: true,
+    allowTransparency: bgActive(prefs),
     minimumContrastRatio: bgActive(prefs) ? MCR_BG_ACTIVE : MCR_BG_INACTIVE,
   };
 }
 
 export function applyBackgroundActive(active: boolean): void {
   const value = active ? MCR_BG_ACTIVE : MCR_BG_INACTIVE;
+  const webglEnabled = usePreferencesStore.getState().terminalWebglEnabled;
+  const theme = buildTerminalTheme();
   for (const slot of slots) {
-    if (slot.term.options.minimumContrastRatio === value) continue;
+    slot.term.options.allowTransparency = active;
     slot.term.options.minimumContrastRatio = value;
+    slot.term.options.theme = theme;
+    if (active && slot.webglAddon) {
+      try {
+        slot.webglAddon.dispose();
+      } catch {
+        // ignore dispose errors
+      }
+      slot.webglAddon = null;
+      slot.webglCanvases = [];
+    } else if (!active && webglEnabled && !slot.webglAddon && slot.term.element) {
+      attachWebgl(slot);
+    }
   }
 }
 
@@ -772,6 +789,7 @@ const IDLE_SLOTS_KEEP_WARM = 1;
 
 function attachWebgl(slot: Slot): void {
   if (slot.webglAddon || !slot.term.element) return;
+  if (bgActive(usePreferencesStore.getState())) return;
   if (!usePreferencesStore.getState().terminalWebglEnabled) return;
   const elem = slot.term.element;
   const before = new Set<HTMLCanvasElement>(

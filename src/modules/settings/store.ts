@@ -7,8 +7,23 @@ import { LazyStore } from "@tauri-apps/plugin-store";
 
 export type ThemePref = "system" | "light" | "dark";
 
-export type LanguagePref = "it" | "en" | "fr" | "de" | "es";
-export const DEFAULT_LANGUAGE: LanguagePref = "it";
+export const SUPPORTED_LANGUAGES = ["en", "it", "fr", "de", "es"] as const;
+export type LanguagePref = (typeof SUPPORTED_LANGUAGES)[number];
+
+export function detectSystemLanguage(): LanguagePref {
+  if (typeof navigator !== "undefined") {
+    const primary = (navigator.language || navigator.languages?.[0] || "")
+      .trim()
+      .toLowerCase();
+    const base = primary.split(/[-_]/)[0];
+    if ((SUPPORTED_LANGUAGES as readonly string[]).includes(base)) {
+      return base as LanguagePref;
+    }
+  }
+  return "en";
+}
+
+export const DEFAULT_LANGUAGE: LanguagePref = detectSystemLanguage();
 
 export const DEFAULT_THEME_ID = "terax-default";
 

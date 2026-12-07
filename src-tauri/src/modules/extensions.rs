@@ -69,6 +69,40 @@ pub struct ExtensionCommandContribution {
     pub icon: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtensionOverlayContribution {
+    pub id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    pub placement: String, // "background" | "drawer-right" | "drawer-left" | "floating"
+    pub entry: String,
+    #[serde(rename = "defaultVisible", default)]
+    pub default_visible: Option<bool>,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    #[serde(rename = "zIndex", default)]
+    pub z_index: Option<i32>,
+    #[serde(rename = "pointerEvents", default)]
+    pub pointer_events: Option<String>, // "none" | "auto"
+    #[serde(default)]
+    pub shortcut: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtensionHeaderActionContribution {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub tooltip: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    pub action: String,
+    #[serde(rename = "toggleOverlay", default)]
+    pub toggle_overlay: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ExtensionContributes {
     #[serde(default)]
@@ -81,6 +115,10 @@ pub struct ExtensionContributes {
     pub mcp_servers: HashMap<String, ExtensionMcpServerContribution>,
     #[serde(default)]
     pub commands: Vec<ExtensionCommandContribution>,
+    #[serde(default)]
+    pub overlays: Vec<ExtensionOverlayContribution>,
+    #[serde(default, rename = "headerActions")]
+    pub header_actions: Vec<ExtensionHeaderActionContribution>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

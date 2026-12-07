@@ -402,6 +402,9 @@ export const en = {
       upToDate: "TauCode is up to date",
       downloading: "Downloading ({percentage}%)...",
       installRestart: "Install & Restart",
+      releaseNotes: "Release notes:",
+      autoUpdateOnLaunch: "Automatic update on launch",
+      autoUpdateOnLaunchDesc: "Automatically check for new versions when opening the app.",
     },
     editor: {
       title: "Editor",

@@ -22,6 +22,7 @@ import {
   MIN_ANTIGRAVITY_PANEL_WIDTH,
 } from "@/modules/antigravity";
 import { CommandPalette, createCommandItems } from "@/modules/command-palette";
+import { ExtensionOverlayHost } from "@/modules/extensions/components/ExtensionOverlayHost";
 import { useTranslation } from "@/modules/i18n";
 import {
   type EditorPaneHandle,
@@ -2251,9 +2252,11 @@ listen<{
   return (
     <ThemeProvider>
       <TooltipProvider>
-        <div className="relative flex h-screen flex-col overflow-hidden bg-background text-foreground">
+        <div className="taucode-app-shell relative flex h-screen flex-col overflow-hidden bg-background text-foreground">
+          <ExtensionOverlayHost layer="background" />
           {!zenMode && (
-            <Header
+            <div className="relative z-10">
+              <Header
               tabs={spaceTabs}
               activeId={activeId}
               onSelect={setActiveId}
@@ -2284,9 +2287,10 @@ listen<{
               searchRef={searchInlineRef}
               onOverrideLanguage={setOverrideLanguage}
             />
+            </div>
           )}
 
-          <main ref={mainContainerRef} className="zoom-content flex min-h-0 flex-1 flex-col">
+          <main ref={mainContainerRef} className="zoom-content relative z-10 flex min-h-0 flex-1 flex-col">
             <ResizablePanelGroup
               orientation="horizontal"
               className="min-h-0 flex-1"
@@ -2310,7 +2314,7 @@ listen<{
                   persistSidebarCollapsed(size.inPixels <= 0);
                 }}
               >
-                <div className="flex h-full min-h-0 flex-col border-r border-border/60 bg-card">
+                <div className="taucode-chrome flex h-full min-h-0 flex-col border-r border-border/60 bg-card">
                   <div
                     key={sidebarView}
                     className="min-h-0 flex-1 terax-panel-in"
@@ -2451,14 +2455,18 @@ listen<{
           </main>
 
           {!zenMode && (
-            <StatusBar
-              cwd={activeCwd}
-              filePath={activeFilePath}
-              home={home}
-              onCd={sendCd}
-              onWorkspaceChange={handleWorkspaceChange}
-            />
+            <div className="relative z-10">
+              <StatusBar
+                cwd={activeCwd}
+                filePath={activeFilePath}
+                home={home}
+                onCd={sendCd}
+                onWorkspaceChange={handleWorkspaceChange}
+              />
+            </div>
           )}
+
+          <ExtensionOverlayHost layer="foreground" />
 
           <Toaster position="bottom-right" />
 

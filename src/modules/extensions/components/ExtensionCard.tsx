@@ -9,7 +9,7 @@ import { useTheme } from "@/modules/theme";
 import type { ExtensionInfo } from "../types";
 import { getExtensionIconPath } from "../types";
 import { useExtensionsStore } from "../store";
-import { Delete02Icon, PackageIcon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, PackageIcon, Settings01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useTranslation } from "@/modules/i18n";
 
@@ -52,6 +52,23 @@ export function ExtensionCard({ extension }: Props) {
   const title = extension.display_name || extension.name;
   const { resolvedMode } = useTheme();
   const iconPath = getExtensionIconPath(extension, resolvedMode);
+  const settingsTab =
+    extension.contributes?.tabs?.find((tab) => tab.id === "settings") ??
+    extension.contributes?.tabs?.[0] ??
+    null;
+
+  const handleOpenSettingsTab = () => {
+    if (!settingsTab) return;
+    window.dispatchEvent(
+      new CustomEvent("terax:open-extension-tab", {
+        detail: {
+          extensionId: extension.id,
+          tabContributionId: settingsTab.id,
+          title: settingsTab.title || title,
+        },
+      }),
+    );
+  };
 
   return (
     <div
@@ -100,8 +117,21 @@ export function ExtensionCard({ extension }: Props) {
         </div>
       </div>
 
-      {/* Right: Actions (Switch + Delete) */}
+      {/* Right: Actions (Settings + Switch + Delete) */}
       <div className="flex items-center gap-2 shrink-0 pt-0.5">
+        {extension.enabled && settingsTab && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleOpenSettingsTab}
+            className="h-7 px-2 text-xs gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer"
+            title={settingsTab.title || t("header.settings")}
+          >
+            <HugeiconsIcon icon={Settings01Icon} size={13} strokeWidth={1.75} />
+            <span>{t("header.settings")}</span>
+          </Button>
+        )}
+
         <Switch
           checked={extension.enabled}
           onCheckedChange={handleToggle}

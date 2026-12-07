@@ -65,7 +65,14 @@ export const TerminalPane = memo(
     useEffect(() => {
       // Defer one frame so CSS-variable token resolution sees the new class.
       const id = requestAnimationFrame(() => session.applyTheme());
-      return () => cancelAnimationFrame(id);
+      const onThemeVars = () => {
+        requestAnimationFrame(() => session.applyTheme());
+      };
+      window.addEventListener("taucode:theme-vars-changed", onThemeVars);
+      return () => {
+        cancelAnimationFrame(id);
+        window.removeEventListener("taucode:theme-vars-changed", onThemeVars);
+      };
     }, [resolvedMode, session]);
 
     useImperativeHandle(

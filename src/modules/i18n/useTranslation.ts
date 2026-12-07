@@ -3,7 +3,7 @@
 
 import { useCallback } from "react";
 import { usePreferencesStore } from "@/modules/settings/preferences";
-import { setLanguage, type LanguagePref } from "@/modules/settings/store";
+import { DEFAULT_LANGUAGE, setLanguage, type LanguagePref } from "@/modules/settings/store";
 import { en } from "./locales/en";
 import { it } from "./locales/it";
 import { fr } from "./locales/fr";
@@ -59,7 +59,7 @@ export function translate(
 }
 
 export function useTranslation() {
-  const language = usePreferencesStore((s) => s.language) || "it";
+  const language = usePreferencesStore((s) => s.language) || DEFAULT_LANGUAGE;
 
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => {
@@ -79,7 +79,7 @@ export function useTranslation() {
  * Static translation helper for use outside React component lifecycles.
  */
 export function tStatic(key: TranslationKey, params?: TranslationParams): string {
-  const currentLang = usePreferencesStore.getState().language || "it";
+  const currentLang = usePreferencesStore.getState().language || DEFAULT_LANGUAGE;
   return translate(currentLang, key, params);
 }
 

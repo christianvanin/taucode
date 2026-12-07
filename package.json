@@ -1,7 +1,7 @@
 {
   "name": "taucode",
   "private": true,
-  "version": "1.0.14",
+  "version": "1.0.15",
   "license": "GPL-3.0-only",
   "author": "christianvanin",
   "type": "module",

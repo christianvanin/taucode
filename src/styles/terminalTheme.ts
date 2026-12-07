@@ -2,12 +2,14 @@
 // Modified in 2026 by christianvanin
 
 import { readTerminalTokens } from "@/styles/tokens";
+import { hasActiveExtensionBackground } from "@/modules/extensions/overlayStore";
 import type { ITheme } from "@xterm/xterm";
 
 export function buildTerminalTheme(): ITheme {
   const t = readTerminalTokens();
+  const extBg = hasActiveExtensionBackground();
   return {
-    background: t.background,
+    background: extBg ? "#00000000" : t.background,
     foreground: t.foreground,
     cursor: t.cursor,
     cursorAccent: t.cursorAccent,

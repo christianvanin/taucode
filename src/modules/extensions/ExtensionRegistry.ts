@@ -7,6 +7,8 @@ import type {
   ExtensionTabContribution,
   ExtensionSettingsContribution,
   ExtensionCommandContribution,
+  ExtensionOverlayContribution,
+  ExtensionHeaderActionContribution,
 } from "./types";
 
 export interface ActiveTabContribution {
@@ -117,6 +119,49 @@ export class ExtensionRegistry {
       if (!ext.enabled || !ext.contributes?.commands) continue;
       for (const cmd of ext.contributes.commands) {
         result.push({ extension: ext, command: cmd });
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Restituisce tutti gli overlay registrati da estensioni abilitate
+   */
+  static getActiveOverlays(
+    extensions?: ExtensionInfo[]
+  ): Array<{ extension: ExtensionInfo; overlay: ExtensionOverlayContribution }> {
+    const exts = this.getExts(extensions);
+    const result: Array<{
+      extension: ExtensionInfo;
+      overlay: ExtensionOverlayContribution;
+    }> = [];
+    for (const ext of exts) {
+      if (!ext.enabled || !ext.contributes?.overlays) continue;
+      for (const overlay of ext.contributes.overlays) {
+        result.push({ extension: ext, overlay });
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Restituisce tutte le azioni header registrate da estensioni abilitate
+   */
+  static getActiveHeaderActions(
+    extensions?: ExtensionInfo[]
+  ): Array<{
+    extension: ExtensionInfo;
+    action: ExtensionHeaderActionContribution;
+  }> {
+    const exts = this.getExts(extensions);
+    const result: Array<{
+      extension: ExtensionInfo;
+      action: ExtensionHeaderActionContribution;
+    }> = [];
+    for (const ext of exts) {
+      if (!ext.enabled || !ext.contributes?.headerActions) continue;
+      for (const action of ext.contributes.headerActions) {
+        result.push({ extension: ext, action });
       }
     }
     return result;
