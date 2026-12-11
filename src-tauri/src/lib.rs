@@ -310,6 +310,8 @@ pub fn run() {
             extensions::uninstall_extension,
             extensions::install_extension_zip,
             extensions::install_extension_git,
+            extensions::fetch_awesome_extensions,
+            extensions::fetch_github_repo_meta,
             extensions::list_mcp_servers,
             extensions::toggle_mcp_server,
             extensions::delete_mcp_server,

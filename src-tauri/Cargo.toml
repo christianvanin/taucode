@@ -1,6 +1,6 @@
 [package]
 name = "taucode"
-version = "1.0.15"
+version = "1.0.16"
 description = "TauCode — an open-source AI-native developer environment"
 authors = ["christianvanin", "crynta"]
 license = "GPL-3.0-only"

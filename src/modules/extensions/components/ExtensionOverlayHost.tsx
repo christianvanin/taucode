@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTheme } from "@/modules/theme";
+import { useTranslation } from "@/modules/i18n";
 import { setTheme, type ThemePref } from "@/modules/settings/store";
 import { useExtensionsStore } from "../store";
 import { ExtensionRegistry } from "../ExtensionRegistry";
@@ -70,6 +71,7 @@ export function ExtensionOverlayHost({
 }: ExtensionOverlayHostProps) {
   const extensions = useExtensionsStore((s) => s.extensions);
   const { resolvedMode } = useTheme();
+  const { language } = useTranslation();
   const visibleMap = useExtensionOverlayStore((s) => s.visibleMap);
   const activeBackgrounds = useExtensionOverlayStore((s) => s.activeBackgrounds);
   const setOverlayVisible = useExtensionOverlayStore((s) => s.setOverlayVisible);
@@ -184,6 +186,16 @@ export function ExtensionOverlayHost({
       );
     }
   }, [resolvedMode]);
+
+  // Push language updates to all mounted overlay iframes
+  useEffect(() => {
+    for (const iframe of iframeRefs.current.values()) {
+      iframe.contentWindow?.postMessage(
+        { type: "taucode:languageChanged", payload: { language } },
+        "*",
+      );
+    }
+  }, [language]);
 
   // Handle global keyboard shortcuts declared by overlays
   useEffect(() => {
@@ -347,6 +359,7 @@ export function ExtensionOverlayHost({
                 placement: match?.overlay.placement ?? "background",
                 workspaceRoot,
                 theme: resolvedMode,
+                language,
               },
             },
             "*",

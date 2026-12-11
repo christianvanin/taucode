@@ -642,7 +642,14 @@ export function TabBar({
               </DropdownMenuItem>
             )}
 
-            {ExtensionRegistry.getActiveTabs().map(({ extension, tab }) => {
+            {ExtensionRegistry.getActiveTabs()
+              .filter(({ tab }) => {
+                if (tab.showInNewTabMenu === false) return false;
+                if (tab.showInNewTabMenu === true) return true;
+                const exts = tab.fileExtensions ?? (tab as { file_extensions?: string[] }).file_extensions;
+                return !(exts && exts.length > 0);
+              })
+              .map(({ extension, tab }) => {
               const iconPath = getExtensionIconPath(extension, resolvedMode);
               return (
                 <DropdownMenuItem

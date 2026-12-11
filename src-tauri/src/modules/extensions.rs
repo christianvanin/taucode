@@ -23,6 +23,10 @@ pub struct ExtensionTabContribution {
     pub file_extensions: Vec<String>,
     #[serde(default)]
     pub singleton: Option<bool>,
+    #[serde(rename = "showInNewTabMenu", default)]
+    pub show_in_new_tab_menu: Option<bool>,
+    #[serde(rename = "showInSettings", default)]
+    pub show_in_settings: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -152,6 +156,10 @@ pub struct ExtensionManifest {
     pub icon_dark: Option<String>,
     #[serde(default)]
     pub homepage: Option<String>,
+    #[serde(rename = "displayNameI18n", default)]
+    pub display_name_i18n: Option<HashMap<String, String>>,
+    #[serde(rename = "descriptionI18n", default)]
+    pub description_i18n: Option<HashMap<String, String>>,
     #[serde(rename = "minTaucodeVersion", default)]
     pub min_taucode_version: Option<String>,
     #[serde(default)]
@@ -213,6 +221,8 @@ pub struct ExtensionInfo {
     pub icon_path_light: Option<String>,
     pub icon_path_dark: Option<String>,
     pub homepage: Option<String>,
+    pub display_name_i18n: Option<HashMap<String, String>>,
+    pub description_i18n: Option<HashMap<String, String>>,
     pub dir_path: String,
     pub enabled: bool,
     pub contributes: ExtensionContributes,
@@ -341,6 +351,8 @@ pub fn scan_installed_extensions() -> Result<Vec<ExtensionInfo>, String> {
                             icon_path_light,
                             icon_path_dark,
                             homepage: manifest.homepage,
+                            display_name_i18n: manifest.display_name_i18n,
+                            description_i18n: manifest.description_i18n,
                             dir_path: path.to_string_lossy().to_string(),
                             enabled: is_enabled,
                             contributes: manifest.contributes,
@@ -642,6 +654,8 @@ pub fn install_extension_zip(app: AppHandle, zip_path: String) -> Result<Extensi
         icon_path_light,
         icon_path_dark,
         homepage: manifest.homepage,
+        display_name_i18n: manifest.display_name_i18n,
+        description_i18n: manifest.description_i18n,
         dir_path: dest_dir.to_string_lossy().to_string(),
         enabled: true,
         contributes: manifest.contributes,
@@ -703,10 +717,149 @@ pub fn install_extension_git(app: AppHandle, repo_url: String) -> Result<Extensi
         icon_path_light,
         icon_path_dark,
         homepage: manifest.homepage,
+        display_name_i18n: manifest.display_name_i18n,
+        description_i18n: manifest.description_i18n,
         dir_path: dest_dir.to_string_lossy().to_string(),
         enabled: true,
         contributes: manifest.contributes,
     })
+}
+
+#[tauri::command]
+pub async fn fetch_awesome_extensions(url: String) -> Result<serde_json::Value, String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
+        let local_path = PathBuf::from(trimmed);
+        if local_path.exists() && local_path.is_file() {
+            let raw = std::fs::read_to_string(&local_path)
+                .map_err(|e| format!("Impossibile leggere il file locale {}: {}", trimmed, e))?;
+            return serde_json::from_str::<serde_json::Value>(&raw)
+                .map_err(|e| format!("JSON awesome locale non valido: {}", e));
+        }
+        return Err("URL o percorso file locale non valido.".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("TauCode-IDE")
+        .build()
+        .map_err(|e| format!("Errore client HTTP: {}", e))?;
+
+    let resp = client
+        .get(trimmed)
+        .send()
+        .await
+        .map_err(|e| format!("Impossibile scaricare la lista awesome da GitHub: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("GitHub ha risposto con stato HTTP {}", resp.status()));
+    }
+
+    resp.json::<serde_json::Value>()
+        .await
+        .map_err(|e| format!("JSON awesome non valido: {}", e))
+}
+
+fn extract_github_owner_repo(url: &str) -> Option<(String, String)> {
+    let trimmed = url.trim().trim_end_matches('/').trim_end_matches(".git");
+    let lower = trimmed.to_lowercase();
+    let idx = lower.find("github.com/")?;
+    let rest = &trimmed[idx + "github.com/".len()..];
+    let mut parts = rest.split('/');
+    let owner = parts.next()?.trim();
+    let repo = parts.next()?.trim();
+    if owner.is_empty() || repo.is_empty() {
+        return None;
+    }
+    Some((owner.to_string(), repo.to_string()))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GithubRepoMeta {
+    pub stars: Option<u64>,
+    #[serde(rename = "latestVersion")]
+    pub latest_version: Option<String>,
+}
+
+#[tauri::command]
+pub async fn fetch_github_repo_meta(repo_urls: Vec<String>) -> Result<HashMap<String, GithubRepoMeta>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .user_agent("TauCode-IDE")
+        .build()
+        .map_err(|e| format!("Errore client HTTP: {}", e))?;
+
+    let mut result = HashMap::new();
+    let mut seen: HashMap<String, GithubRepoMeta> = HashMap::new();
+
+    for url in repo_urls {
+        let Some((owner, repo)) = extract_github_owner_repo(&url) else {
+            continue;
+        };
+        let key = format!("{}/{}", owner.to_lowercase(), repo.to_lowercase());
+        if let Some(cached) = seen.get(&key) {
+            result.insert(url, cached.clone());
+            continue;
+        }
+
+        let mut stars: Option<u64> = None;
+        let mut default_branch = "main".to_string();
+        let mut latest_version: Option<String> = None;
+
+        // 1. Repo info (stars + default_branch)
+        let repo_api = format!("https://api.github.com/repos/{}/{}", owner, repo);
+        if let Ok(resp) = client.get(&repo_api).send().await {
+            if resp.status().is_success() {
+                if let Ok(val) = resp.json::<serde_json::Value>().await {
+                    stars = val.get("stargazers_count").and_then(|v| v.as_u64());
+                    if let Some(br) = val.get("default_branch").and_then(|v| v.as_str()) {
+                        default_branch = br.to_string();
+                    }
+                }
+            }
+        }
+
+        // 2. Latest GitHub Release tag_name
+        let rel_api = format!("https://api.github.com/repos/{}/{}/releases/latest", owner, repo);
+        if let Ok(resp) = client.get(&rel_api).send().await {
+            if resp.status().is_success() {
+                if let Ok(val) = resp.json::<serde_json::Value>().await {
+                    if let Some(tag) = val.get("tag_name").and_then(|v| v.as_str()) {
+                        let clean = tag.trim().trim_start_matches('v').trim_start_matches('V').to_string();
+                        if !clean.is_empty() {
+                            latest_version = Some(clean);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback: read version from raw taucode-extension.json on default branch
+        if latest_version.is_none() {
+            let manifest_url = format!(
+                "https://raw.githubusercontent.com/{}/{}/{}/{}",
+                owner, repo, default_branch, EXTENSION_MANIFEST_FILENAME
+            );
+            if let Ok(resp) = client.get(&manifest_url).send().await {
+                if resp.status().is_success() {
+                    if let Ok(val) = resp.json::<serde_json::Value>().await {
+                        if let Some(ver) = val.get("version").and_then(|v| v.as_str()) {
+                            let clean = ver.trim().trim_start_matches('v').trim_start_matches('V').to_string();
+                            if !clean.is_empty() {
+                                latest_version = Some(clean);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let meta = GithubRepoMeta { stars, latest_version };
+        seen.insert(key, meta.clone());
+        result.insert(url, meta);
+    }
+
+    Ok(result)
 }
 
 #[tauri::command]

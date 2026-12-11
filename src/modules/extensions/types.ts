@@ -9,6 +9,8 @@ export interface ExtensionTabContribution {
   entry?: string;
   fileExtensions?: string[];
   singleton?: boolean;
+  showInNewTabMenu?: boolean;
+  showInSettings?: boolean;
 }
 
 export interface ExtensionSettingsContribution {
@@ -98,6 +100,8 @@ export interface ExtensionManifest {
   iconLight?: string;
   iconDark?: string;
   homepage?: string;
+  displayNameI18n?: Record<string, string>;
+  descriptionI18n?: Record<string, string>;
   minTaucodeVersion?: string;
   contributes?: ExtensionContributes;
 }
@@ -113,9 +117,25 @@ export interface ExtensionInfo {
   icon_path_light?: string | null;
   icon_path_dark?: string | null;
   homepage: string | null;
+  display_name_i18n?: Record<string, string> | null;
+  description_i18n?: Record<string, string> | null;
   dir_path: string;
   enabled: boolean;
   contributes: ExtensionContributes;
+}
+
+export interface AwesomeExtensionEntry {
+  id: string;
+  name: string;
+  description?: string;
+  author?: string;
+  version?: string;
+  repoUrl: string;
+  homepage?: string;
+  icon?: string;
+  iconLight?: string;
+  iconDark?: string;
+  tags?: string[];
 }
 
 export function getExtensionIconPath(
@@ -126,4 +146,14 @@ export function getExtensionIconPath(
     return extension.icon_path_light || extension.icon_path || extension.icon_path_dark || null;
   }
   return extension.icon_path_dark || extension.icon_path || extension.icon_path_light || null;
+}
+
+export function resolveExtensionText(
+  fallback: string,
+  i18nMap: Record<string, string> | null | undefined,
+  language: string,
+): string {
+  if (!i18nMap) return fallback;
+  const shortLang = language.toLowerCase().split("-")[0];
+  return i18nMap[language] || i18nMap[shortLang] || i18nMap.en || fallback;
 }

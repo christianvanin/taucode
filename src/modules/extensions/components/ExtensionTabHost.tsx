@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useExtensionsStore } from "../store";
 import { useTheme } from "@/modules/theme";
+import { useTranslation } from "@/modules/i18n";
 import { setTheme, type ThemePref } from "@/modules/settings/store";
 import {
   emitExtensionMessage,
@@ -15,6 +16,7 @@ import type { ExtensionTab } from "@/modules/tabs/lib/useTabs";
 import { Button } from "@/components/ui/button";
 import { Loading03Icon, PackageIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { ExtensionDetailsPane } from "./ExtensionDetailsPane";
 
 interface ExtensionTabHostProps {
   tab: ExtensionTab;
@@ -32,6 +34,7 @@ export function ExtensionTabHost({
   onRunInTerminal,
 }: ExtensionTabHostProps) {
   const { resolvedMode } = useTheme();
+  const { language } = useTranslation();
   const extensions = useExtensionsStore((state) => state.extensions);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [loading, setLoading] = useState(true);
@@ -39,6 +42,7 @@ export function ExtensionTabHost({
 
   // Trova estensione e contributo tab
   const extension = extensions.find((e) => e.id === tab.extensionId);
+  const isDetailsTab = tab.tabContributionId === "__details__";
   const isEnabled = extension?.enabled ?? false;
   const tabContrib = extension?.contributes?.tabs?.find(
     (t) => t.id === tab.tabContributionId,
@@ -47,6 +51,11 @@ export function ExtensionTabHost({
   useEffect(() => {
     if (!extension) {
       setError(`Estensione "${tab.extensionId}" non trovata o disinstallata.`);
+      setLoading(false);
+      return;
+    }
+    if (isDetailsTab) {
+      setError(null);
       setLoading(false);
       return;
     }
@@ -61,7 +70,7 @@ export function ExtensionTabHost({
       return;
     }
     setError(null);
-  }, [extension, isEnabled, tabContrib, tab.extensionId, tab.tabContributionId]);
+  }, [extension, isDetailsTab, isEnabled, tabContrib, tab.extensionId, tab.tabContributionId]);
 
   useEffect(() => {
     iframeRef.current?.contentWindow?.postMessage(
@@ -69,6 +78,13 @@ export function ExtensionTabHost({
       "*",
     );
   }, [resolvedMode]);
+
+  useEffect(() => {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "taucode:languageChanged", payload: { language } },
+      "*",
+    );
+  }, [language]);
 
   // Gestione messaggi bidirezionali con l'iframe dell'estensione
   useEffect(() => {
@@ -187,6 +203,7 @@ export function ExtensionTabHost({
           params: tab.params,
           workspaceRoot,
           theme: isDark ? "dark" : "light",
+          language,
         },
       },
       "*",
@@ -197,6 +214,16 @@ export function ExtensionTabHost({
     setLoading(false);
     sendInitPayload();
   };
+
+  if (isDetailsTab && extension) {
+    return (
+      <ExtensionDetailsPane
+        extension={extension}
+        onClose={onClose}
+        onOpenFile={onOpenFile}
+      />
+    );
+  }
 
   if (error || !extension || !tabContrib) {
     return (
@@ -232,6 +259,7 @@ export function ExtensionTabHost({
   const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
   const queryParts: string[] = [];
   queryParts.push(`theme=${isDark ? "dark" : "light"}`);
+  queryParts.push(`lang=${encodeURIComponent(language)}`);
   if (tab.path) {
     queryParts.push(`file=${encodeURIComponent(tab.path)}`);
     queryParts.push(`model=${encodeURIComponent(tab.path)}`);

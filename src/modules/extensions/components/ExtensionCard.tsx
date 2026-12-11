@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTheme } from "@/modules/theme";
 import type { ExtensionInfo } from "../types";
-import { getExtensionIconPath } from "../types";
-import { useExtensionsStore } from "../store";
-import { Delete02Icon, PackageIcon, Settings01Icon } from "@hugeicons/core-free-icons";
+import { getExtensionIconPath, resolveExtensionText } from "../types";
+import { formatStarCount, useExtensionsStore } from "../store";
+import { Delete02Icon, PackageIcon, Settings01Icon, StarIcon, Download01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useTranslation } from "@/modules/i18n";
 
@@ -18,9 +18,18 @@ interface Props {
 }
 
 export function ExtensionCard({ extension }: Props) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const toggleExtension = useExtensionsStore((s) => s.toggleExtension);
   const uninstallExtension = useExtensionsStore((s) => s.uninstallExtension);
+  const awesomeExtensions = useExtensionsStore((s) => s.awesomeExtensions);
+  const repoStars = useExtensionsStore((s) => s.repoStars);
+  const availableUpdate = useExtensionsStore((s) => s.availableUpdates[extension.id]);
+  const updatingId = useExtensionsStore((s) => s.updatingId);
+  const updateExtension = useExtensionsStore((s) => s.updateExtension);
+
+  const awesomeMatch = awesomeExtensions.find((a) => a.id === extension.id);
+  const starUrl = awesomeMatch?.repoUrl || extension.homepage || "";
+  const stars = starUrl ? repoStars[starUrl] : undefined;
 
   const [toggling, setToggling] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -49,13 +58,28 @@ export function ExtensionCard({ extension }: Props) {
     }
   };
 
-  const title = extension.display_name || extension.name;
+  const title = resolveExtensionText(
+    extension.display_name || extension.name,
+    extension.display_name_i18n,
+    language,
+  );
+  const description = resolveExtensionText(
+    extension.description || t("settings.extensions.noDescription"),
+    extension.description_i18n,
+    language,
+  );
   const { resolvedMode } = useTheme();
   const iconPath = getExtensionIconPath(extension, resolvedMode);
-  const settingsTab =
-    extension.contributes?.tabs?.find((tab) => tab.id === "settings") ??
-    extension.contributes?.tabs?.[0] ??
-    null;
+  const tabs = extension.contributes?.tabs ?? [];
+  const explicitSettingsTab = tabs.find(
+    (tab) => tab.showInSettings === true || (tab.id === "settings" && tab.showInSettings !== false),
+  );
+  const fallbackSettingsTab = tabs.find((tab) => {
+    if (tab.showInSettings === false) return false;
+    const exts = tab.fileExtensions ?? (tab as { file_extensions?: string[] }).file_extensions;
+    return !(exts && exts.length > 0);
+  });
+  const settingsTab = explicitSettingsTab ?? fallbackSettingsTab ?? null;
 
   const handleOpenSettingsTab = () => {
     if (!settingsTab) return;
@@ -70,9 +94,22 @@ export function ExtensionCard({ extension }: Props) {
     );
   };
 
+  const handleOpenDetailsTab = () => {
+    window.dispatchEvent(
+      new CustomEvent("terax:open-extension-tab", {
+        detail: {
+          extensionId: extension.id,
+          tabContributionId: "__details__",
+          title,
+        },
+      }),
+    );
+  };
+
   return (
     <div
-      className={`flex items-start justify-between gap-4 rounded-lg border px-3.5 py-3 transition-colors shadow-xs hover:border-foreground/20 ${
+      onClick={handleOpenDetailsTab}
+      className={`flex items-start justify-between gap-4 rounded-lg border px-3.5 py-3 transition-colors shadow-xs hover:border-foreground/20 cursor-pointer ${
         extension.enabled
           ? "border-border bg-card"
           : "border-border bg-muted/50 opacity-80"
@@ -96,29 +133,55 @@ export function ExtensionCard({ extension }: Props) {
           )}
         </div>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-foreground">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-semibold text-foreground truncate">
               {title}
             </span>
-            <span className="text-[10px] font-mono text-muted-foreground shrink-0 bg-muted px-1.5 py-0.5 rounded border border-border/50">
+            <span className="text-[11px] font-mono text-muted-foreground shrink-0">
               v{extension.version}
             </span>
-            {extension.author && (
-              <span className="text-[11px] text-muted-foreground">
-                {t("settings.extensions.byAuthor", { author: extension.author })}
+            {stars !== undefined && (
+              <span
+                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground font-mono shrink-0"
+                title="GitHub Stars"
+              >
+                <HugeiconsIcon icon={StarIcon} size={12} className="text-amber-400" />
+                <span>{formatStarCount(stars)}</span>
               </span>
             )}
           </div>
 
-          <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-            {extension.description || t("settings.extensions.noDescription")}
+          <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+            {description}
           </p>
+
+          {extension.author && (
+            <div className="text-[11px] text-muted-foreground/80 truncate pt-0.5">
+              {t("settings.extensions.byAuthor", { author: extension.author })}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Right: Actions (Settings + Switch + Delete) */}
-      <div className="flex items-center gap-2 shrink-0 pt-0.5">
+      <div
+        className="flex items-center gap-2 shrink-0 pt-0.5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {availableUpdate && (
+          <Button
+            size="sm"
+            onClick={() => void updateExtension(extension.id)}
+            disabled={updatingId !== null}
+            className="h-7 px-2.5 text-xs gap-1.5 cursor-pointer"
+            title={`Aggiorna alla v${availableUpdate.latestVersion}`}
+          >
+            <HugeiconsIcon icon={Download01Icon} size={13} />
+            <span>{updatingId === extension.id ? "..." : `v${availableUpdate.latestVersion}`}</span>
+          </Button>
+        )}
+
         {extension.enabled && settingsTab && (
           <Button
             variant="outline"

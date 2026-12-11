@@ -2206,6 +2206,20 @@ pub fn record_deleted_skill(name: &str) {
     }
 }
 
+pub fn unrecord_deleted_skill(name: &str) {
+    let clean = name.trim().to_lowercase();
+    if clean.is_empty() { return; }
+    let kebab = clean.replace(' ', "-").replace('_', "-");
+    let snake = clean.replace(' ', "_").replace('-', "_");
+    let mut set = get_deleted_skills();
+    let removed = set.remove(&clean) | set.remove(&kebab) | set.remove(&snake);
+    if !removed { return; }
+    if let Some(file) = get_deleted_skills_file() {
+        let list: Vec<String> = set.into_iter().collect();
+        let _ = std::fs::write(file, serde_json::to_string(&list).unwrap_or_default());
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SkillInfo {
     pub name: String,
@@ -2429,6 +2443,8 @@ pub fn save_antigravity_skill(
         .filter(|f| !f.is_empty())
         .unwrap_or_else(|| "Generali".to_string());
 
+    unrecord_deleted_skill(&clean_name);
+
     let skills_dir = get_antigravity_skills_dir(&app)?;
     let target_dir = skills_dir.join(&clean_name);
     if !target_dir.exists() {
@@ -2490,6 +2506,8 @@ pub fn toggle_antigravity_skill(
     enabled: bool,
 ) -> Result<bool, String> {
     let clean_name = name.trim().to_lowercase();
+    unrecord_deleted_skill(&clean_name);
+
     let skills_dir = get_antigravity_skills_dir(&app)?;
     let target_dir = skills_dir.join(&clean_name);
 
@@ -2715,6 +2733,9 @@ pub fn scaffold_antigravity_skill_project(
     };
 
     let is_default = is_default_gemini_skill(&clean_name);
+    if !is_default {
+        unrecord_deleted_skill(&clean_name);
+    }
 
     let clean_folder = folder
         .map(|f| f.trim().to_string())
@@ -2823,6 +2844,9 @@ pub fn sync_antigravity_skill_metadata(
 ) -> Result<SkillProjectInfo, String> {
     let clean_name = name.trim().to_lowercase().replace(' ', "-");
     let is_default = is_default_gemini_skill(&clean_name);
+    if !is_default {
+        unrecord_deleted_skill(&clean_name);
+    }
     if is_default {
         return Err("Le skill predefinite di Gemini sono protette e non possono essere modificate.".to_string());
     }
@@ -3012,6 +3036,7 @@ pub fn compile_antigravity_skill_project(
     if is_default_gemini_skill(&final_name) {
         return Err("Impossibile rinominare una skill con un nome predefinito di Gemini.".to_string());
     }
+    unrecord_deleted_skill(&final_name);
 
     // Rinomina fisica della cartella su disco se il nome in skill.json è cambiato
     let current_dir_name = skill_dir
@@ -3436,6 +3461,7 @@ fn compile_and_import_single_skill_dir(
         copy_dir_filtered(source_dir, &dest_dir)
             .map_err(|e| format!("Errore copia file per '{}': {e}", clean_name))?;
     }
+    unrecord_deleted_skill(&clean_name);
 
     // Compilazione del file SKILL.md con frontmatter standard
     let active_dest = dest_dir.join("SKILL.md");
