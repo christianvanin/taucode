@@ -13,6 +13,19 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@keyframes ag-panel-pulse {
+    0%, 100% {
+        background-color: color-mix(in oklch, var(--foreground) 0%, transparent);
+    }
+    50% {
+        background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
+    }
+}
+
+.ag-panel-pulse {
+    animation: ag-panel-pulse 1.8s ease-in-out infinite;
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Inter Variable', sans-serif;

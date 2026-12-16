@@ -9,7 +9,13 @@ import type {
   ExtensionCommandContribution,
   ExtensionOverlayContribution,
   ExtensionHeaderActionContribution,
+  ExtensionContextMenuContribution,
 } from "./types";
+
+export interface ActiveContextMenuContribution {
+  extension: ExtensionInfo;
+  item: ExtensionContextMenuContribution;
+}
 
 export interface ActiveTabContribution {
   extension: ExtensionInfo;
@@ -162,6 +168,45 @@ export class ExtensionRegistry {
       if (!ext.enabled || !ext.contributes?.headerActions) continue;
       for (const action of ext.contributes.headerActions) {
         result.push({ extension: ext, action });
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Restituisce le voci del menu contestuale dell'Esplora Risorse registrate da estensioni abilitate
+   * che corrispondono al file o alla cartella selezionata.
+   */
+  static getContextMenuItemsForTarget(
+    filePath: string,
+    isDir: boolean,
+    extensions?: ExtensionInfo[],
+  ): ActiveContextMenuContribution[] {
+    const exts = this.getExts(extensions);
+    const fileName = filePath.split(/[\\/]/).pop() ?? "";
+    const dotIdx = fileName.lastIndexOf(".");
+    const rawExt = !isDir && dotIdx > 0 ? fileName.slice(dotIdx + 1).toLowerCase() : "";
+    const result: ActiveContextMenuContribution[] = [];
+
+    for (const ext of exts) {
+      if (!ext.enabled || !ext.contributes?.contextMenus) continue;
+      for (const item of ext.contributes.contextMenus) {
+        const target = item.target ?? "file";
+        if (target === "file" && isDir) continue;
+        if (target === "dir" && !isDir) continue;
+
+        const fileExts =
+          item.fileExtensions ??
+          (item as { file_extensions?: string[] }).file_extensions;
+        if (fileExts && fileExts.length > 0) {
+          if (isDir || !rawExt) continue;
+          const matches = fileExts.some(
+            (fExt) => fExt.toLowerCase().replace(/^\./, "") === rawExt,
+          );
+          if (!matches) continue;
+        }
+
+        result.push({ extension: ext, item });
       }
     }
     return result;

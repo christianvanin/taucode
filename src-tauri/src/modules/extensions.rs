@@ -107,6 +107,28 @@ pub struct ExtensionHeaderActionContribution {
     pub toggle_overlay: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtensionContextMenuContribution {
+    pub id: String,
+    pub title: String,
+    #[serde(rename = "titleI18n", default)]
+    pub title_i18n: Option<HashMap<String, String>>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// "file" | "dir" | "any" (default "file")
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(rename = "fileExtensions", default)]
+    pub file_extensions: Vec<String>,
+    pub action: String,
+    #[serde(default)]
+    pub params: Option<serde_json::Value>,
+    #[serde(default)]
+    pub submenu: Option<String>,
+    #[serde(rename = "submenuI18n", default)]
+    pub submenu_i18n: Option<HashMap<String, String>>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ExtensionContributes {
     #[serde(default)]
@@ -123,6 +145,8 @@ pub struct ExtensionContributes {
     pub overlays: Vec<ExtensionOverlayContribution>,
     #[serde(default, rename = "headerActions")]
     pub header_actions: Vec<ExtensionHeaderActionContribution>,
+    #[serde(default, rename = "contextMenus")]
+    pub context_menus: Vec<ExtensionContextMenuContribution>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -533,196 +557,226 @@ fn locate_extension_root(dir: &Path) -> Option<PathBuf> {
 // TAURI COMMANDS
 // ---------------------------------------------------------------------------
 
-#[tauri::command]
-pub fn list_extensions() -> Result<Vec<ExtensionInfo>, String> {
-    let _ = sync_extensions_ai_assets_silent();
-    scan_installed_extensions()
+async fn run_blocking<F, T>(f: F) -> Result<T, String>
+where
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+    T: Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("Errore esecuzione task in background: {}", e))?
 }
 
 #[tauri::command]
-pub fn toggle_extension(app: AppHandle, ext_id: String, enabled: bool) -> Result<Vec<ExtensionInfo>, String> {
-    let mut disabled = load_disabled_extensions();
-    if enabled {
-        disabled.retain(|id| id != &ext_id);
-    } else if !disabled.contains(&ext_id) {
-        disabled.push(ext_id);
-    }
-    save_disabled_extensions(&disabled)?;
-    sync_extensions_ai_assets(&app)?;
-    scan_installed_extensions()
+pub async fn list_extensions() -> Result<Vec<ExtensionInfo>, String> {
+    run_blocking(|| {
+        let _ = sync_extensions_ai_assets_silent();
+        scan_installed_extensions()
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn uninstall_extension(app: AppHandle, ext_id: String) -> Result<(), String> {
-    let dir = get_taucode_extensions_dir()?;
-    let mut target_dir = None;
-
-    if let Ok(installed) = scan_installed_extensions() {
-        if let Some(found) = installed.iter().find(|e| e.id == ext_id) {
-            target_dir = Some(PathBuf::from(&found.dir_path));
+pub async fn toggle_extension(app: AppHandle, ext_id: String, enabled: bool) -> Result<Vec<ExtensionInfo>, String> {
+    run_blocking(move || {
+        let mut disabled = load_disabled_extensions();
+        if enabled {
+            disabled.retain(|id| id != &ext_id);
+        } else if !disabled.contains(&ext_id) {
+            disabled.push(ext_id);
         }
-    }
-
-    if target_dir.is_none() {
-        let fallback = dir.join(&ext_id);
-        if fallback.exists() {
-            target_dir = Some(fallback);
-        }
-    }
-
-    if let Some(ext_dir) = target_dir {
-        if ext_dir.exists() {
-            std::fs::remove_dir_all(&ext_dir).map_err(|e| format!("Errore eliminazione cartella estensione: {}", e))?;
-        }
-    }
-
-    // Pulisci id dallo stato dei disabilitati
-    let mut disabled = load_disabled_extensions();
-    disabled.retain(|id| id != &ext_id);
-    let _ = save_disabled_extensions(&disabled);
-
-    // Risincronizza asset IA
-    sync_extensions_ai_assets(&app)?;
-    Ok(())
+        save_disabled_extensions(&disabled)?;
+        sync_extensions_ai_assets(&app)?;
+        scan_installed_extensions()
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn install_extension_zip(app: AppHandle, zip_path: String) -> Result<ExtensionInfo, String> {
-    let path = PathBuf::from(&zip_path);
-    if !path.exists() {
-        return Err(format!("File archivio non trovato: {}", zip_path));
-    }
+pub async fn uninstall_extension(app: AppHandle, ext_id: String) -> Result<(), String> {
+    run_blocking(move || {
+        let dir = get_taucode_extensions_dir()?;
+        let mut target_dir = None;
 
-    let temp_dir = tempfile::tempdir().map_err(|e| format!("Errore creazione cartella temporanea: {}", e))?;
-    let file = std::fs::File::open(&path).map_err(|e| format!("Errore apertura file {}: {}", zip_path, e))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Errore lettura archivio (.tauext / .zip): {}", e))?;
-
-    for i in 0..archive.len() {
-        let mut f = archive.by_index(i).map_err(|e| e.to_string())?;
-        let outpath = match f.enclosed_name() {
-            Some(p) => temp_dir.path().join(p),
-            None => continue,
-        };
-
-        if f.is_dir() {
-            std::fs::create_dir_all(&outpath).map_err(|e| e.to_string())?;
-        } else {
-            if let Some(p) = outpath.parent() {
-                if !p.exists() {
-                    std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
-                }
+        if let Ok(installed) = scan_installed_extensions() {
+            if let Some(found) = installed.iter().find(|e| e.id == ext_id) {
+                target_dir = Some(PathBuf::from(&found.dir_path));
             }
-            let mut outfile = std::fs::File::create(&outpath).map_err(|e| e.to_string())?;
-            std::io::copy(&mut f, &mut outfile).map_err(|e| e.to_string())?;
         }
-    }
 
-    let ext_root = locate_extension_root(temp_dir.path())
-        .ok_or_else(|| format!("Manifest '{}' mancante nell'archivio ZIP.", EXTENSION_MANIFEST_FILENAME))?;
+        if target_dir.is_none() {
+            let fallback = dir.join(&ext_id);
+            if fallback.exists() {
+                target_dir = Some(fallback);
+            }
+        }
 
-    let manifest_raw = std::fs::read_to_string(ext_root.join(EXTENSION_MANIFEST_FILENAME))
-        .map_err(|e| format!("Impossibile leggere manifest: {}", e))?;
-    let manifest: ExtensionManifest = serde_json::from_str(&manifest_raw)
-        .map_err(|e| format!("Errore parsing '{}': {}", EXTENSION_MANIFEST_FILENAME, e))?;
+        if let Some(ext_dir) = target_dir {
+            if ext_dir.exists() {
+                std::fs::remove_dir_all(&ext_dir).map_err(|e| format!("Errore eliminazione cartella estensione: {}", e))?;
+            }
+        }
 
-    let dest_dir = get_taucode_extensions_dir()?.join(&manifest.id);
-    if dest_dir.exists() {
-        let _ = std::fs::remove_dir_all(&dest_dir);
-    }
+        // Pulisci id dallo stato dei disabilitati
+        let mut disabled = load_disabled_extensions();
+        disabled.retain(|id| id != &ext_id);
+        let _ = save_disabled_extensions(&disabled);
 
-    copy_dir_all(&ext_root, &dest_dir)
-        .map_err(|e| format!("Errore copia estensione nella cartella globale: {}", e))?;
-
-    // Assicura che la nuova estensione sia abilitata
-    let mut disabled = load_disabled_extensions();
-    disabled.retain(|id| id != &manifest.id);
-    let _ = save_disabled_extensions(&disabled);
-
-    // Sincronizza subito Skill e MCP
-    sync_extensions_ai_assets(&app)?;
-
-    let (icon_path, icon_path_light, icon_path_dark) = manifest.resolve_icons(&dest_dir);
-
-    Ok(ExtensionInfo {
-        id: manifest.id,
-        name: manifest.name,
-        version: manifest.version,
-        display_name: manifest.display_name.unwrap_or_default(),
-        description: manifest.description.unwrap_or_default(),
-        author: manifest.author.unwrap_or_default(),
-        icon_path,
-        icon_path_light,
-        icon_path_dark,
-        homepage: manifest.homepage,
-        display_name_i18n: manifest.display_name_i18n,
-        description_i18n: manifest.description_i18n,
-        dir_path: dest_dir.to_string_lossy().to_string(),
-        enabled: true,
-        contributes: manifest.contributes,
+        // Risincronizza asset IA
+        sync_extensions_ai_assets(&app)?;
+        Ok(())
     })
+    .await
 }
 
 #[tauri::command]
-pub fn install_extension_git(app: AppHandle, repo_url: String) -> Result<ExtensionInfo, String> {
-    let trimmed_url = repo_url.trim();
-    if !trimmed_url.starts_with("http://") && !trimmed_url.starts_with("https://") && !trimmed_url.starts_with("git@") {
-        return Err("URL del repository GitHub non valido.".to_string());
-    }
+pub async fn install_extension_zip(app: AppHandle, zip_path: String) -> Result<ExtensionInfo, String> {
+    run_blocking(move || {
+        let path = PathBuf::from(&zip_path);
+        if !path.exists() {
+            return Err(format!("File archivio non trovato: {}", zip_path));
+        }
 
-    let temp_dir = tempfile::tempdir().map_err(|e| format!("Errore creazione cartella temporanea: {}", e))?;
-    
-    // Esegui git clone
-    let output = std::process::Command::new("git")
-        .args(&["clone", "--depth", "1", trimmed_url, temp_dir.path().to_str().unwrap()])
-        .output()
-        .map_err(|e| format!("Impossibile avviare 'git clone': {}", e))?;
+        let temp_dir = tempfile::tempdir().map_err(|e| format!("Errore creazione cartella temporanea: {}", e))?;
+        let file = std::fs::File::open(&path).map_err(|e| format!("Errore apertura file {}: {}", zip_path, e))?;
+        let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Errore lettura archivio (.tauext / .zip): {}", e))?;
 
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("Errore durante 'git clone': {}", err.trim()));
-    }
+        for i in 0..archive.len() {
+            let mut f = archive.by_index(i).map_err(|e| e.to_string())?;
+            let outpath = match f.enclosed_name() {
+                Some(p) => temp_dir.path().join(p),
+                None => continue,
+            };
 
-    let ext_root = locate_extension_root(temp_dir.path())
-        .ok_or_else(|| format!("Il repository clonato non contiene '{}'.", EXTENSION_MANIFEST_FILENAME))?;
+            if f.is_dir() {
+                std::fs::create_dir_all(&outpath).map_err(|e| e.to_string())?;
+            } else {
+                if let Some(p) = outpath.parent() {
+                    if !p.exists() {
+                        std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                    }
+                }
+                let mut outfile = std::fs::File::create(&outpath).map_err(|e| e.to_string())?;
+                std::io::copy(&mut f, &mut outfile).map_err(|e| e.to_string())?;
+            }
+        }
 
-    let manifest_raw = std::fs::read_to_string(ext_root.join(EXTENSION_MANIFEST_FILENAME))
-        .map_err(|e| format!("Impossibile leggere manifest: {}", e))?;
-    let manifest: ExtensionManifest = serde_json::from_str(&manifest_raw)
-        .map_err(|e| format!("Errore formato '{}': {}", EXTENSION_MANIFEST_FILENAME, e))?;
+        let ext_root = locate_extension_root(temp_dir.path())
+            .ok_or_else(|| format!("Manifest '{}' mancante nell'archivio ZIP.", EXTENSION_MANIFEST_FILENAME))?;
 
-    let dest_dir = get_taucode_extensions_dir()?.join(&manifest.id);
-    if dest_dir.exists() {
-        let _ = std::fs::remove_dir_all(&dest_dir);
-    }
+        let manifest_raw = std::fs::read_to_string(ext_root.join(EXTENSION_MANIFEST_FILENAME))
+            .map_err(|e| format!("Impossibile leggere manifest: {}", e))?;
+        let manifest: ExtensionManifest = serde_json::from_str(&manifest_raw)
+            .map_err(|e| format!("Errore parsing '{}': {}", EXTENSION_MANIFEST_FILENAME, e))?;
 
-    copy_dir_all(&ext_root, &dest_dir)
-        .map_err(|e| format!("Errore copia estensione nella cartella globale: {}", e))?;
+        let dest_dir = get_taucode_extensions_dir()?.join(&manifest.id);
+        if dest_dir.exists() {
+            let _ = std::fs::remove_dir_all(&dest_dir);
+        }
 
-    let mut disabled = load_disabled_extensions();
-    disabled.retain(|id| id != &manifest.id);
-    let _ = save_disabled_extensions(&disabled);
+        copy_dir_all(&ext_root, &dest_dir)
+            .map_err(|e| format!("Errore copia estensione nella cartella globale: {}", e))?;
 
-    sync_extensions_ai_assets(&app)?;
+        // Assicura che la nuova estensione sia abilitata
+        let mut disabled = load_disabled_extensions();
+        disabled.retain(|id| id != &manifest.id);
+        let _ = save_disabled_extensions(&disabled);
 
-    let (icon_path, icon_path_light, icon_path_dark) = manifest.resolve_icons(&dest_dir);
+        // Sincronizza subito Skill e MCP
+        sync_extensions_ai_assets(&app)?;
 
-    Ok(ExtensionInfo {
-        id: manifest.id,
-        name: manifest.name,
-        version: manifest.version,
-        display_name: manifest.display_name.unwrap_or_default(),
-        description: manifest.description.unwrap_or_default(),
-        author: manifest.author.unwrap_or_default(),
-        icon_path,
-        icon_path_light,
-        icon_path_dark,
-        homepage: manifest.homepage,
-        display_name_i18n: manifest.display_name_i18n,
-        description_i18n: manifest.description_i18n,
-        dir_path: dest_dir.to_string_lossy().to_string(),
-        enabled: true,
-        contributes: manifest.contributes,
+        let (icon_path, icon_path_light, icon_path_dark) = manifest.resolve_icons(&dest_dir);
+
+        Ok(ExtensionInfo {
+            id: manifest.id,
+            name: manifest.name,
+            version: manifest.version,
+            display_name: manifest.display_name.unwrap_or_default(),
+            description: manifest.description.unwrap_or_default(),
+            author: manifest.author.unwrap_or_default(),
+            icon_path,
+            icon_path_light,
+            icon_path_dark,
+            homepage: manifest.homepage,
+            display_name_i18n: manifest.display_name_i18n,
+            description_i18n: manifest.description_i18n,
+            dir_path: dest_dir.to_string_lossy().to_string(),
+            enabled: true,
+            contributes: manifest.contributes,
+        })
     })
+    .await
+}
+
+#[tauri::command]
+pub async fn install_extension_git(app: AppHandle, repo_url: String) -> Result<ExtensionInfo, String> {
+    run_blocking(move || {
+        let trimmed_url = repo_url.trim();
+        if !trimmed_url.starts_with("http://") && !trimmed_url.starts_with("https://") && !trimmed_url.starts_with("git@") {
+            return Err("URL del repository GitHub non valido.".to_string());
+        }
+
+        let temp_dir = tempfile::tempdir().map_err(|e| format!("Errore creazione cartella temporanea: {}", e))?;
+
+        // Esegui git clone senza bloccare il thread UI né aprire finestre console su Windows
+        let mut cmd = std::process::Command::new("git");
+        crate::modules::proc::hide_console(&mut cmd);
+        cmd.env("GIT_TERMINAL_PROMPT", "0")
+            .args(["clone", "--depth", "1", trimmed_url])
+            .arg(temp_dir.path());
+
+        let output = cmd
+            .output()
+            .map_err(|e| format!("Impossibile avviare 'git clone': {}", e))?;
+
+        if !output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("Errore durante 'git clone': {}", err.trim()));
+        }
+
+        let ext_root = locate_extension_root(temp_dir.path())
+            .ok_or_else(|| format!("Il repository clonato non contiene '{}'.", EXTENSION_MANIFEST_FILENAME))?;
+
+        let manifest_raw = std::fs::read_to_string(ext_root.join(EXTENSION_MANIFEST_FILENAME))
+            .map_err(|e| format!("Impossibile leggere manifest: {}", e))?;
+        let manifest: ExtensionManifest = serde_json::from_str(&manifest_raw)
+            .map_err(|e| format!("Errore formato '{}': {}", EXTENSION_MANIFEST_FILENAME, e))?;
+
+        let dest_dir = get_taucode_extensions_dir()?.join(&manifest.id);
+        if dest_dir.exists() {
+            let _ = std::fs::remove_dir_all(&dest_dir);
+        }
+
+        copy_dir_all(&ext_root, &dest_dir)
+            .map_err(|e| format!("Errore copia estensione nella cartella globale: {}", e))?;
+
+        let mut disabled = load_disabled_extensions();
+        disabled.retain(|id| id != &manifest.id);
+        let _ = save_disabled_extensions(&disabled);
+
+        sync_extensions_ai_assets(&app)?;
+
+        let (icon_path, icon_path_light, icon_path_dark) = manifest.resolve_icons(&dest_dir);
+
+        Ok(ExtensionInfo {
+            id: manifest.id,
+            name: manifest.name,
+            version: manifest.version,
+            display_name: manifest.display_name.unwrap_or_default(),
+            description: manifest.description.unwrap_or_default(),
+            author: manifest.author.unwrap_or_default(),
+            icon_path,
+            icon_path_light,
+            icon_path_dark,
+            homepage: manifest.homepage,
+            display_name_i18n: manifest.display_name_i18n,
+            description_i18n: manifest.description_i18n,
+            dir_path: dest_dir.to_string_lossy().to_string(),
+            enabled: true,
+            contributes: manifest.contributes,
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -863,92 +917,101 @@ pub async fn fetch_github_repo_meta(repo_urls: Vec<String>) -> Result<HashMap<St
 }
 
 #[tauri::command]
-pub fn list_mcp_servers() -> Result<Vec<McpServerInfo>, String> {
-    let mut result = Vec::new();
+pub async fn list_mcp_servers() -> Result<Vec<McpServerInfo>, String> {
+    run_blocking(|| {
+        let mut result = Vec::new();
 
-    if let Some(config_path) = get_global_antigravity_mcp_config_path() {
-        if config_path.exists() {
-            if let Ok(raw) = std::fs::read_to_string(&config_path) {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                    if let Some(servers) = val.get("mcpServers").and_then(|v| v.as_object()) {
-                        for (name, s) in servers {
-                            let command = s.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-                            let args: Vec<String> = s.get("args")
-                                .and_then(|v| v.as_array())
-                                .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
-                                .unwrap_or_default();
+        if let Some(config_path) = get_global_antigravity_mcp_config_path() {
+            if config_path.exists() {
+                if let Ok(raw) = std::fs::read_to_string(&config_path) {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                        if let Some(servers) = val.get("mcpServers").and_then(|v| v.as_object()) {
+                            for (name, s) in servers {
+                                let command = s.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                                let args: Vec<String> = s.get("args")
+                                    .and_then(|v| v.as_array())
+                                    .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                                    .unwrap_or_default();
 
-                            let env = s.get("env").and_then(|v| v.as_object()).map(|obj| {
-                                obj.iter().filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string()))).collect()
-                            });
+                                let env = s.get("env").and_then(|v| v.as_object()).map(|obj| {
+                                    obj.iter().filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string()))).collect()
+                                });
 
-                            let url = s.get("url").and_then(|v| v.as_str()).map(|s| s.to_string());
-                            let transport = if url.is_some() { "sse".to_string() } else { "stdio".to_string() };
-                            let is_disabled = s.get("disabled").and_then(|v| v.as_bool()).unwrap_or(false);
+                                let url = s.get("url").and_then(|v| v.as_str()).map(|s| s.to_string());
+                                let transport = if url.is_some() { "sse".to_string() } else { "stdio".to_string() };
+                                let is_disabled = s.get("disabled").and_then(|v| v.as_bool()).unwrap_or(false);
 
-                            let ext_id = s.get("_taucode_extension_id").and_then(|v| v.as_str()).map(|s| s.to_string());
-                            let ext_name = s.get("_taucode_extension_name").and_then(|v| v.as_str()).map(|s| s.to_string());
-                            let is_ext = ext_id.is_some();
+                                let ext_id = s.get("_taucode_extension_id").and_then(|v| v.as_str()).map(|s| s.to_string());
+                                let ext_name = s.get("_taucode_extension_name").and_then(|v| v.as_str()).map(|s| s.to_string());
+                                let is_ext = ext_id.is_some();
 
-                            result.push(McpServerInfo {
-                                name: name.clone(),
-                                command,
-                                args,
-                                env,
-                                url,
-                                transport,
-                                enabled: !is_disabled,
-                                extension_id: ext_id,
-                                extension_name: ext_name,
-                                is_extension_provided: is_ext,
-                            });
+                                result.push(McpServerInfo {
+                                    name: name.clone(),
+                                    command,
+                                    args,
+                                    env,
+                                    url,
+                                    transport,
+                                    enabled: !is_disabled,
+                                    extension_id: ext_id,
+                                    extension_name: ext_name,
+                                    is_extension_provided: is_ext,
+                                });
+                            }
                         }
                     }
                 }
             }
         }
-    }
 
-    result.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    Ok(result)
+        result.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        Ok(result)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn toggle_mcp_server(name: String, enabled: bool) -> Result<(), String> {
-    if let Some(config_path) = get_global_antigravity_mcp_config_path() {
-        if config_path.exists() {
-            let mut val: serde_json::Value = std::fs::read_to_string(&config_path)
-                .ok()
-                .and_then(|raw| serde_json::from_str(&raw).ok())
-                .unwrap_or_else(|| serde_json::json!({ "mcpServers": {} }));
+pub async fn toggle_mcp_server(name: String, enabled: bool) -> Result<(), String> {
+    run_blocking(move || {
+        if let Some(config_path) = get_global_antigravity_mcp_config_path() {
+            if config_path.exists() {
+                let mut val: serde_json::Value = std::fs::read_to_string(&config_path)
+                    .ok()
+                    .and_then(|raw| serde_json::from_str(&raw).ok())
+                    .unwrap_or_else(|| serde_json::json!({ "mcpServers": {} }));
 
-            if let Some(servers) = val.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
-                if let Some(s) = servers.get_mut(&name) {
-                    s["disabled"] = serde_json::json!(!enabled);
+                if let Some(servers) = val.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+                    if let Some(s) = servers.get_mut(&name) {
+                        s["disabled"] = serde_json::json!(!enabled);
+                        let _ = std::fs::write(&config_path, serde_json::to_string_pretty(&val).unwrap_or_default());
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_mcp_server(name: String) -> Result<(), String> {
+    run_blocking(move || {
+        if let Some(config_path) = get_global_antigravity_mcp_config_path() {
+            if config_path.exists() {
+                let mut val: serde_json::Value = std::fs::read_to_string(&config_path)
+                    .ok()
+                    .and_then(|raw| serde_json::from_str(&raw).ok())
+                    .unwrap_or_else(|| serde_json::json!({ "mcpServers": {} }));
+
+                if let Some(servers) = val.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+                    servers.remove(&name);
                     let _ = std::fs::write(&config_path, serde_json::to_string_pretty(&val).unwrap_or_default());
                 }
             }
         }
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn delete_mcp_server(name: String) -> Result<(), String> {
-    if let Some(config_path) = get_global_antigravity_mcp_config_path() {
-        if config_path.exists() {
-            let mut val: serde_json::Value = std::fs::read_to_string(&config_path)
-                .ok()
-                .and_then(|raw| serde_json::from_str(&raw).ok())
-                .unwrap_or_else(|| serde_json::json!({ "mcpServers": {} }));
-
-            if let Some(servers) = val.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
-                servers.remove(&name);
-                let _ = std::fs::write(&config_path, serde_json::to_string_pretty(&val).unwrap_or_default());
-            }
-        }
-    }
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -1039,6 +1102,42 @@ mod tests {
         assert_eq!(icon, Some(base.join("icons/default.png").to_string_lossy().to_string()));
         assert_eq!(light, Some(base.join("icons/light.png").to_string_lossy().to_string()));
         assert_eq!(dark, Some(base.join("icons/dark.png").to_string_lossy().to_string()));
+    }
+
+    #[test]
+    fn test_context_menus_manifest_parsing() {
+        let json = r#"{
+            "id": "ext.sample",
+            "name": "sample",
+            "version": "1.0.0",
+            "contributes": {
+                "contextMenus": [
+                    {
+                        "id": "convert-model",
+                        "title": "Convert...",
+                        "titleI18n": { "it": "Converti..." },
+                        "target": "file",
+                        "fileExtensions": [".foo", ".bar"],
+                        "action": "overlay:converter",
+                        "submenu": "Export",
+                        "submenuI18n": { "it": "Esporta" },
+                        "params": { "preset": "default" }
+                    }
+                ]
+            }
+        }"#;
+        let manifest: ExtensionManifest = serde_json::from_str(json).unwrap();
+        assert_eq!(manifest.contributes.context_menus.len(), 1);
+        let item = &manifest.contributes.context_menus[0];
+        assert_eq!(item.id, "convert-model");
+        assert_eq!(item.target.as_deref(), Some("file"));
+        assert_eq!(item.file_extensions, vec![".foo", ".bar"]);
+        assert_eq!(item.action, "overlay:converter");
+        assert_eq!(item.submenu.as_deref(), Some("Export"));
+        assert_eq!(
+            item.title_i18n.as_ref().and_then(|m| m.get("it")).map(String::as_str),
+            Some("Converti...")
+        );
     }
 }
 

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 VALID_PLACEMENTS = {"background", "drawer-right", "drawer-left", "floating"}
+VALID_CONTEXT_TARGETS = {"file", "dir", "any"}
 INLINE_SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc\s*=)[^>]*>[\s\S]*?</script>", re.IGNORECASE)
 
 
@@ -87,8 +88,29 @@ def validate_extension(ext_dir: Path) -> int:
             elif p.suffix.lower() in {".html", ".htm"}:
                 check_html_csp(p, errors)
 
-    if not contributes.get("tabs") and not contributes.get("overlays") and not contributes.get("skills"):
-        warnings.append("Extension declares no tabs, overlays, or skills.")
+    for ctx_item in contributes.get("contextMenus", []):
+        if not isinstance(ctx_item, dict):
+            errors.append("Invalid entry in contributes.contextMenus: expected object.")
+            continue
+        for req_field in ("id", "title", "action"):
+            if not isinstance(ctx_item.get(req_field), str) or not ctx_item[req_field].strip():
+                errors.append(
+                    f"contextMenus entry '{ctx_item.get('id')}' is missing required string '{req_field}'."
+                )
+        target = ctx_item.get("target")
+        if target is not None and target not in VALID_CONTEXT_TARGETS:
+            errors.append(
+                f"contextMenus entry '{ctx_item.get('id')}' has invalid target '{target}'. "
+                f"Expected one of: {sorted(VALID_CONTEXT_TARGETS)}"
+            )
+
+    if (
+        not contributes.get("tabs")
+        and not contributes.get("overlays")
+        and not contributes.get("skills")
+        and not contributes.get("contextMenus")
+    ):
+        warnings.append("Extension declares no tabs, overlays, contextMenus, or skills.")
 
     for w in warnings:
         print(f"WARN: {w}")

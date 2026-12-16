@@ -9,7 +9,7 @@ import { useTheme } from "@/modules/theme";
 import type { ExtensionInfo } from "../types";
 import { getExtensionIconPath, resolveExtensionText } from "../types";
 import { formatStarCount, useExtensionsStore } from "../store";
-import { Delete02Icon, PackageIcon, Settings01Icon, StarIcon, Download01Icon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, PackageIcon, Settings01Icon, Download01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useTranslation } from "@/modules/i18n";
 
@@ -146,7 +146,9 @@ export function ExtensionCard({ extension }: Props) {
                 className="inline-flex items-center gap-1 text-[11px] text-muted-foreground font-mono shrink-0"
                 title="GitHub Stars"
               >
-                <HugeiconsIcon icon={StarIcon} size={12} className="text-amber-400" />
+                <svg viewBox="0 0 16 16" fill="currentColor" className="size-3 shrink-0 text-amber-400" aria-hidden="true">
+                  <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z" />
+                </svg>
                 <span>{formatStarCount(stars)}</span>
               </span>
             )}

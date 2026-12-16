@@ -161,6 +161,54 @@ pub async fn fs_write_file(
     Ok(mtime)
 }
 
+fn decode_base64_and_write(target: &Path, content_base64: &str) -> Result<u64, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(content_base64.trim())
+        .map_err(|e| format!("Invalid base64 payload: {e}"))?;
+    if let Some(parent) = target.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+    let original_permissions = fs::metadata(target).ok().map(|m| m.permissions());
+    write_atomic(target, &bytes).map_err(|e| {
+        log::warn!("fs_write_binary_file({}) failed: {e}", target.display());
+        e.to_string()
+    })?;
+    if let Some(perms) = original_permissions {
+        let _ = fs::set_permissions(target, perms);
+    }
+    Ok(fs::metadata(target).map(|m| mtime_millis(&m)).unwrap_or(0))
+}
+
+#[tauri::command]
+pub async fn fs_write_binary_file(
+    path: String,
+    content_base64: String,
+    workspace: Option<WorkspaceEnv>,
+    source: Option<String>,
+    app: tauri::AppHandle,
+) -> Result<u64, String> {
+    let workspace = WorkspaceEnv::from_option(workspace);
+    let target = resolve_path(&path, &workspace);
+    let mtime = tauri::async_runtime::spawn_blocking(move || {
+        decode_base64_and_write(&target, &content_base64)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let _ = app.emit(
+        "fs:file-written",
+        FileWrittenEvent {
+            path: path.clone(),
+            source,
+        },
+    );
+
+    Ok(mtime)
+}
+
 #[tauri::command]
 pub async fn fs_canonicalize(
     path: String,
@@ -263,6 +311,18 @@ mod tests {
         std::fs::write(&target, b"old").unwrap();
         write_atomic(&target, b"new").unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    }
+
+    #[test]
+    fn decodes_and_writes_binary_base64() {
+        use base64::Engine;
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("sub").join("model.glb");
+        let payload = b"glTF\x02\x00\x00\x00\xFF\x00";
+        let b64 = base64::engine::general_purpose::STANDARD.encode(payload);
+        let mtime = decode_base64_and_write(&target, &b64).unwrap();
+        assert!(mtime > 0);
+        assert_eq!(std::fs::read(&target).unwrap(), payload);
     }
 
     #[cfg(unix)]

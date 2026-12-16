@@ -8,8 +8,14 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { useExtensionsStore } from "@/modules/extensions/store";
+import { ExtensionRegistry } from "@/modules/extensions/ExtensionRegistry";
+import { resolveExtensionText } from "@/modules/extensions/types";
 import {
   AlertCircleIcon,
   Cancel01Icon,
@@ -220,7 +226,8 @@ export const FileExplorer = memo(
     },
     ref,
   ) {
-    const { t } = useTranslation();
+    const { t, language } = useTranslation();
+    const installedExtensions = useExtensionsStore((s) => s.extensions);
     const normRoot = useMemo(
       () => (rootPath ? normalizeFsPath(rootPath) : null),
       [rootPath],
@@ -270,6 +277,63 @@ export const FileExplorer = memo(
       isDir: boolean;
       isVirtual?: boolean;
     } | null>(null);
+    const extensionContextMenus = useMemo(() => {
+      if (!menuTarget || menuTarget.isVirtual) return [];
+      return ExtensionRegistry.getContextMenuItemsForTarget(
+        menuTarget.path,
+        menuTarget.isDir,
+        installedExtensions,
+      );
+    }, [menuTarget, installedExtensions]);
+
+    const groupedExtensionMenus = useMemo(() => {
+      const topLevel: typeof extensionContextMenus = [];
+      const submenus = new Map<string, { label: string; items: typeof extensionContextMenus }>();
+      for (const entry of extensionContextMenus) {
+        const subKey = entry.item.submenu?.trim();
+        if (subKey) {
+          const existing = submenus.get(subKey);
+          if (existing) {
+            existing.items.push(entry);
+          } else {
+            const label = resolveExtensionText(
+              subKey,
+              entry.item.submenuI18n ??
+                (entry.item as { submenu_i18n?: Record<string, string> }).submenu_i18n,
+              language,
+            );
+            submenus.set(subKey, { label, items: [entry] });
+          }
+        } else {
+          topLevel.push(entry);
+        }
+      }
+      return { topLevel, submenus: Array.from(submenus.entries()) };
+    }, [extensionContextMenus, language]);
+
+    const triggerExtensionContextMenu = useCallback(
+      (
+        entry: (typeof extensionContextMenus)[number],
+        target: NonNullable<typeof menuTarget>,
+      ) => {
+        window.dispatchEvent(
+          new CustomEvent("taucode:extension-command", {
+            detail: {
+              extensionId: entry.extension.id,
+              commandId: entry.item.id,
+              action: entry.item.action,
+              context: {
+                filePath: target.path,
+                isDir: target.isDir,
+                workspaceRoot: normRoot,
+                params: entry.item.params,
+              },
+            },
+          }),
+        );
+      },
+      [normRoot],
+    );
     const [deleteConfirm, setDeleteConfirm] = useState(false);
     // Bumped on every right-click so the menu content remounts and the popper
     // re-anchors to the new cursor (floating-ui won't reposition on an anchor
@@ -895,6 +959,59 @@ export const FileExplorer = memo(
                     >
                       Open
                     </ContextMenuItem>
+                  )}
+                  {(groupedExtensionMenus.topLevel.length > 0 ||
+                    groupedExtensionMenus.submenus.length > 0) && (
+                    <>
+                      <ContextMenuSeparator />
+                      {groupedExtensionMenus.topLevel.map((entry) => {
+                        const label = resolveExtensionText(
+                          entry.item.title,
+                          entry.item.titleI18n ??
+                            (entry.item as { title_i18n?: Record<string, string> }).title_i18n,
+                          language,
+                        );
+                        return (
+                          <ContextMenuItem
+                            key={`${entry.extension.id}:${entry.item.id}`}
+                            className={COMPACT_ITEM}
+                            onSelect={() =>
+                              triggerExtensionContextMenu(entry, menuTarget)
+                            }
+                          >
+                            {label}
+                          </ContextMenuItem>
+                        );
+                      })}
+                      {groupedExtensionMenus.submenus.map(([subKey, group]) => (
+                        <ContextMenuSub key={`ext-sub:${subKey}`}>
+                          <ContextMenuSubTrigger className={COMPACT_ITEM}>
+                            {group.label}
+                          </ContextMenuSubTrigger>
+                          <ContextMenuSubContent className={COMPACT_CONTENT}>
+                            {group.items.map((entry) => {
+                              const label = resolveExtensionText(
+                                entry.item.title,
+                                entry.item.titleI18n ??
+                                  (entry.item as { title_i18n?: Record<string, string> }).title_i18n,
+                                language,
+                              );
+                              return (
+                                <ContextMenuItem
+                                  key={`${entry.extension.id}:${entry.item.id}`}
+                                  className={COMPACT_ITEM}
+                                  onSelect={() =>
+                                    triggerExtensionContextMenu(entry, menuTarget)
+                                  }
+                                >
+                                  {label}
+                                </ContextMenuItem>
+                              );
+                            })}
+                          </ContextMenuSubContent>
+                        </ContextMenuSub>
+                      ))}
+                    </>
                   )}
                   {menuTarget.isDir && !menuTarget.isVirtual && onRevealInTerminal && (
                     <ContextMenuItem

@@ -9,7 +9,7 @@ import type { PreviewStack as PreviewStackType } from "@/modules/preview";
 import { type Tab, type SettingsTab } from "@/modules/tabs";
 import type { WorkspaceEnv } from "@/modules/workspace";
 import { TerminalStack } from "@/modules/terminal";
-import { TauWatermark } from "@/components/icons/TerminalTauIcon";
+import { WelcomeTab } from "./WelcomeTab";
 import { SettingsApp } from "@/settings/SettingsApp";
 
 const GitHistoryStack = lazy(() =>
@@ -66,6 +66,12 @@ type Props = {
   onOpenFile?: (path: string, pin?: boolean, line?: number, customTitle?: string) => void;
   onRunInTerminal?: (command: string, cwd?: string, title?: string, autoClose?: boolean) => void;
   onCloseTerminal?: (filter?: { tabId?: number; title?: string; last?: boolean; all?: boolean }) => void;
+  onNewFile?: () => void;
+  onOpenFolder?: () => void;
+  onNewTerminal?: () => void;
+  onOpenExtensions?: () => void;
+  onOpenSettings?: () => void;
+  onOpenCommandPalette?: () => void;
 };
 
 /**
@@ -99,6 +105,12 @@ export function WorkspaceSurface({
   onOpenFile,
   onRunInTerminal,
   onCloseTerminal,
+  onNewFile,
+  onOpenFolder,
+  onNewTerminal,
+  onOpenExtensions,
+  onOpenSettings,
+  onOpenCommandPalette,
 }: Props) {
   const kind = activeTab?.kind;
   const isTerminalTab = kind === "terminal";
@@ -116,13 +128,16 @@ export function WorkspaceSurface({
   
   return (
     <div id="taucode-workspace-surface" className="relative h-full min-h-0 overflow-hidden">
-      {tabs.length === 0 && (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 z-0 flex select-none items-center justify-center overflow-hidden opacity-30"
-        >
-          <TauWatermark className="h-72 w-auto select-none transition-opacity duration-300 sm:h-80 md:h-[440px] lg:h-[560px]" />
-        </div>
+      {!activeTab && (
+        <WelcomeTab
+          workspaceRoot={workspaceRoot}
+          onNewFile={onNewFile}
+          onOpenFolder={onOpenFolder}
+          onNewTerminal={onNewTerminal}
+          onOpenExtensions={onOpenExtensions}
+          onOpenSettings={onOpenSettings}
+          onOpenCommandPalette={onOpenCommandPalette}
+        />
       )}
       <div
         className={cn(

@@ -13,7 +13,12 @@ import {
   subscribeExtensionMessage,
   useExtensionOverlayStore,
   hasActiveExtensionBackground,
+  type ExtensionContextActionPayload,
 } from "../overlayStore";
+import {
+  approveExtensionWriteDir,
+  handleExtensionBridgeMessage,
+} from "../extensionBridge";
 import type { ExtensionInfo, ExtensionOverlayContribution } from "../types";
 
 interface ExtensionOverlayHostProps {
@@ -218,17 +223,26 @@ export function ExtensionOverlayHost({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [allOverlays, toggleOverlay, layer]);
 
-  // Handle taucode:extension-command CustomEvent (from Command Palette or Header Actions)
+  // Handle taucode:extension-command CustomEvent (from Command Palette, Header Actions, or File Explorer Context Menu)
   useEffect(() => {
     const onExtCommand = (ev: Event) => {
       const detail = (ev as CustomEvent<{
         extensionId: string;
         commandId: string;
         action: string;
+        context?: ExtensionContextActionPayload["context"];
       }>).detail;
       if (!detail?.extensionId) return;
 
+      if (detail.context?.filePath) {
+        approveExtensionWriteDir(detail.context.filePath, Boolean(detail.context.isDir));
+      }
+      if (detail.context?.workspaceRoot) {
+        approveExtensionWriteDir(detail.context.workspaceRoot, true);
+      }
+
       if (detail.action?.startsWith("tab:")) {
+        if (layer === "foreground") return;
         const targetTabId = detail.action.slice("tab:".length);
         const ext = extensions.find((e) => e.id === detail.extensionId && e.enabled);
         const tabDef = ext?.contributes?.tabs?.find((t) => t.id === targetTabId);
@@ -239,6 +253,8 @@ export function ExtensionOverlayHost({
                 extensionId: ext.id,
                 tabContributionId: tabDef.id,
                 title: tabDef.title || ext.display_name || ext.name,
+                path: detail.context?.filePath,
+                params: detail.context?.params,
               },
             }),
           );
@@ -247,8 +263,43 @@ export function ExtensionOverlayHost({
       }
 
       if (detail.action?.startsWith("overlay:")) {
-        if (layer === "foreground") return;
         const targetOverlayId = detail.action.slice("overlay:".length);
+        const key = `${detail.extensionId}:${targetOverlayId}`;
+        const existingIframe = iframeRefs.current.get(key);
+
+        if (detail.context) {
+          const contextPayload: ExtensionContextActionPayload = {
+            commandId: detail.commandId,
+            action: detail.action,
+            context: detail.context,
+          };
+          // If this layer already owns the mounted iframe, deliver immediately.
+          if (existingIframe?.contentWindow) {
+            existingIframe.contentWindow.postMessage(
+              { type: "taucode:contextAction", payload: contextPayload },
+              "*",
+            );
+            setOverlayVisible(detail.extensionId, targetOverlayId, true);
+            return;
+          }
+          // Otherwise store pending context and ensure overlay becomes visible (only once from non-foreground layer or "all").
+          if (layer !== "foreground") {
+            const entry = allOverlays.find(
+              (o) =>
+                o.extension.id === detail.extensionId &&
+                o.overlay.id === targetOverlayId,
+            );
+            if (entry) {
+              useExtensionOverlayStore
+                .getState()
+                .setOverlayContext(detail.extensionId, targetOverlayId, contextPayload);
+              setOverlayVisible(entry.extension.id, entry.overlay.id, true);
+            }
+          }
+          return;
+        }
+
+        if (layer === "foreground") return;
         const entry = allOverlays.find(
           (o) =>
             o.extension.id === detail.extensionId &&
@@ -268,10 +319,11 @@ export function ExtensionOverlayHost({
         if (key.startsWith(`${detail.extensionId}:`)) {
           iframe.contentWindow?.postMessage(
             {
-              type: "taucode:command",
+              type: detail.context ? "taucode:contextAction" : "taucode:command",
               payload: {
                 commandId: detail.commandId,
                 action: detail.action,
+                context: detail.context,
               },
             },
             "*",
@@ -283,7 +335,7 @@ export function ExtensionOverlayHost({
     window.addEventListener("taucode:extension-command", onExtCommand);
     return () =>
       window.removeEventListener("taucode:extension-command", onExtCommand);
-  }, [allOverlays, toggleOverlay, layer]);
+  }, [allOverlays, extensions, toggleOverlay, setOverlayVisible, layer]);
 
   // Forward cross-host overlay broadcasts to iframes mounted in this layer
   useEffect(() => {
@@ -364,6 +416,15 @@ export function ExtensionOverlayHost({
             },
             "*",
           );
+          const pending = useExtensionOverlayStore
+            .getState()
+            .consumeOverlayContext(extensionId, overlayId);
+          if (pending) {
+            iframe.contentWindow?.postMessage(
+              { type: "taucode:contextAction", payload: pending },
+              "*",
+            );
+          }
           break;
         }
         case "taucode:storageGet": {
@@ -422,6 +483,11 @@ export function ExtensionOverlayHost({
           toggleOverlay(extensionId, targetId, defVis);
           break;
         }
+        case "taucode:closeOverlay": {
+          const targetId = String(payload?.overlayId ?? overlayId);
+          setOverlayVisible(extensionId, targetId, false);
+          break;
+        }
         case "taucode:setOverlayVisible": {
           const targetId = String(payload?.overlayId ?? overlayId);
           setOverlayVisible(extensionId, targetId, Boolean(payload?.visible));
@@ -452,6 +518,10 @@ export function ExtensionOverlayHost({
           break;
         }
         default:
+          handleExtensionBridgeMessage(type, payload, iframe.contentWindow, {
+            extensionId,
+            workspaceRoot,
+          });
           break;
       }
     };

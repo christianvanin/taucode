@@ -1,6 +1,7 @@
 // Copyright 2026 Crynta
 // Modified in 2026 by christianvanin
 
+import { TauWatermark } from "@/components/icons/TerminalTauIcon";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -26,6 +27,9 @@ import {
 } from "@/modules/editor/lib/languageDefinitions";
 import { resolveDisplayName } from "@/modules/editor/lib/languageResolver";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
+import { currentWorkspaceEnv } from "@/modules/workspace";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   Cancel01Icon,
   Clock01Icon,
@@ -79,6 +83,93 @@ type Props = {
   onDragDockHover?: (isHovering: boolean) => void;
 };
 
+function getTabDiskPath(t: Tab): string | null {
+  if (t.kind === "editor") {
+    if (t.isTemporary || !t.path || /(?:^|[\\/])TauCode[\\/]/i.test(t.path)) {
+      return null;
+    }
+    return t.path;
+  }
+  if (t.kind === "markdown" || t.kind === "svg") {
+    return t.path || null;
+  }
+  if (t.kind === "extension") {
+    return t.path || null;
+  }
+  return null;
+}
+
+function useMissingTabPaths(tabs: Tab[]): Set<string> {
+  const [missing, setMissing] = useState<Set<string>>(() => new Set());
+  const pathsKey = tabs
+    .map(getTabDiskPath)
+    .filter((p): p is string => p !== null)
+    .join("\0");
+
+  useEffect(() => {
+    const uniquePaths = Array.from(
+      new Set(pathsKey ? pathsKey.split("\0") : []),
+    );
+    if (uniquePaths.length === 0) {
+      setMissing((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
+    }
+
+    let cancelled = false;
+    let debounceTimer: number | null = null;
+
+    const checkAll = async () => {
+      const workspace = currentWorkspaceEnv();
+      const next = new Set<string>();
+      await Promise.all(
+        uniquePaths.map(async (path) => {
+          try {
+            await invoke("fs_stat", { path, workspace });
+          } catch {
+            next.add(path);
+          }
+        }),
+      );
+      if (cancelled) return;
+      setMissing((prev) => {
+        if (prev.size === next.size && [...prev].every((p) => next.has(p))) {
+          return prev;
+        }
+        return next;
+      });
+    };
+
+    const scheduleCheck = () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        void checkAll();
+      }, 200);
+    };
+
+    void checkAll();
+
+    const onFocus = () => void checkAll();
+    window.addEventListener("focus", onFocus);
+
+    const unlistenPromises = [
+      listen("fs:changed", scheduleCheck),
+      listen("fs:file-written", scheduleCheck),
+    ];
+
+    return () => {
+      cancelled = true;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      window.removeEventListener("focus", onFocus);
+      for (const p of unlistenPromises) {
+        void p.then((fn) => fn());
+      }
+    };
+  }, [pathsKey]);
+
+  return missing;
+}
+
 export function TabBar({
   tabs,
   activeId,
@@ -98,7 +189,7 @@ export function TabBar({
   onDockToSidePanel,
   onDragDockHover,
 }: Props) {
-  const { t: tr } = useTranslation();
+  const { t: tr, language } = useTranslation();
   const { resolvedMode } = useTheme();
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -210,6 +301,8 @@ export function TabBar({
     active?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId]);
 
+  const missingPaths = useMissingTabPaths(tabs);
+
   return (
     <div
       ref={scrollRef}
@@ -242,10 +335,31 @@ export function TabBar({
                   : { opacity: 0 }
               }
             />
+            {tabs.length === 0 && (
+              <div
+                data-no-drag
+                className="relative z-[1] flex h-7 shrink-0 select-none items-center gap-1.5 rounded-md bg-foreground/[0.07] px-2.5 text-[12px] font-medium text-foreground shadow-sm ring-1 ring-inset ring-foreground/[0.05]"
+              >
+                <TauWatermark className="h-3.5 w-auto shrink-0 opacity-90" />
+                <span>
+                  {language.toLowerCase().startsWith("it")
+                    ? "Benvenuto"
+                    : language.toLowerCase().startsWith("fr")
+                      ? "Bienvenue"
+                      : language.toLowerCase().startsWith("de")
+                        ? "Willkommen"
+                        : language.toLowerCase().startsWith("es")
+                          ? "Bienvenido"
+                          : "Welcome"}
+                </span>
+              </div>
+            )}
             {tabs.map((t, i) => {
               const isPreview = t.kind === "editor" && (t as EditorTab).preview;
               const isActive = t.id === activeId;
               const isNew = !firstRender && !seen.has(t.id);
+              const diskPath = getTabDiskPath(t);
+              const isMissing = diskPath !== null && missingPaths.has(diskPath);
 
               const srcIndex = tabs.findIndex((x) => x.id === draggingId);
               const showGap = (gap: number) =>
@@ -483,34 +597,38 @@ export function TabBar({
                     )}
                     {/* Preview tabs use italic to signal the transient state,
                         matching the visual convention from VSCode. */}
-                    <span className={cn("truncate", isPreview && "italic")}>
+                    <span className={cn("truncate", isPreview && "italic pr-0.5")}>
                       {labelFor(t)}
                     </span>
-                    {t.kind === "editor" && t.dirty ? (
+                    {isMissing ? (
+                      <span
+                        title="File deleted from disk"
+                        aria-label="File deleted from disk"
+                        className="size-1.5 shrink-0 rounded-full bg-red-500"
+                      />
+                    ) : t.kind === "editor" && t.dirty ? (
                       <span
                         aria-label={tr("dialogs.unsaved.title")}
                         className="size-1.5 shrink-0 rounded-full bg-foreground/70"
                       />
                     ) : null}
                   </span>
-                  {tabs.length > 1 && (
-                    <span
-                      role="button"
-                      aria-label={tr("tabs.close")}
-                      data-no-drag
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onClose(t.id);
-                      }}
-                      className="rounded p-0.5 opacity-0 transition-opacity hover:bg-accent hover:opacity-100 group-hover:opacity-60"
-                    >
-                      <HugeiconsIcon
-                        icon={Cancel01Icon}
-                        size={11}
-                        strokeWidth={2}
-                      />
-                    </span>
-                  )}
+                  <span
+                    role="button"
+                    aria-label={tr("tabs.close")}
+                    data-no-drag
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onClose(t.id);
+                    }}
+                    className="rounded p-0.5 opacity-0 transition-opacity hover:bg-accent hover:opacity-100 group-hover:opacity-60"
+                  >
+                    <HugeiconsIcon
+                      icon={Cancel01Icon}
+                      size={11}
+                      strokeWidth={2}
+                    />
+                  </span>
                 </TabsTrigger>
               );
 

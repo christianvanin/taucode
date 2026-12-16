@@ -340,11 +340,7 @@ export default function App() {
     }
     const inSpace = tabsRef.current.filter((t) => t.spaceId === activeSpaceId);
     if (inSpace.length === 0) {
-      const cwd =
-        meta?.root ??
-        (meta?.env?.kind === "local" ? (home ?? undefined) : undefined);
-      const tabId = newTabInSpace(activeSpaceId, cwd);
-      setActiveId(tabId);
+      setActiveId(0);
       return;
     }
     const rememberedId = lastActiveTabBySpace.current.get(activeSpaceId);
@@ -1738,8 +1734,7 @@ listen<{
           (t) => t.spaceId === existingSpace.id,
         );
         if (inExisting.length === 0) {
-          const tabId = newTabInSpace(existingSpace.id, normalized);
-          setActiveId(tabId);
+          setActiveId(0);
         } else {
           setActiveId(inExisting[inExisting.length - 1].id);
         }
@@ -1758,8 +1753,7 @@ listen<{
           (t) => t.spaceId === currentSpace.id,
         );
         if (inCurr.length === 0) {
-          const tabId = newTabInSpace(currentSpace.id, normalized);
-          setActiveId(tabId);
+          setActiveId(0);
         }
         toast.success(`Cartella di progetto: ${folderName}`);
         return;
@@ -1771,9 +1765,8 @@ listen<{
         root: normalized,
         env,
       });
-      const tabId = newTabInSpace(meta.id, normalized);
       setActive(meta.id);
-      setActiveId(tabId);
+      setActiveId(0);
       toast.success(`Nuovo spazio: ${folderName}`);
     },
     [workspaceEnv, moveTabToSpace, newTabInSpace, setActiveId],
@@ -1854,9 +1847,8 @@ listen<{
       onNewSpace={() => {
         const { create, setActive } = useSpaces.getState();
         const meta = create({ name: "New Space", root: null, env: workspaceEnv });
-        const tabId = newTabInSpace(meta.id, home ?? undefined);
         setActive(meta.id);
-        setActiveId(tabId);
+        setActiveId(0);
       }}
       onDeleteSpace={(id: string) => {
         const { spaces, remove, create, setActive } = useSpaces.getState();
@@ -2253,7 +2245,7 @@ listen<{
     <ThemeProvider>
       <TooltipProvider>
         <div className="taucode-app-shell relative flex h-screen flex-col overflow-hidden bg-background text-foreground">
-          <ExtensionOverlayHost layer="background" />
+          <ExtensionOverlayHost layer="background" workspaceRoot={explorerRoot} />
           {!zenMode && (
             <div className="relative z-10">
               <Header
@@ -2392,6 +2384,12 @@ listen<{
                       onOpenFile={handleOpenFile}
                       onRunInTerminal={handleRunInTerminal}
                       onCloseTerminal={handleCloseTerminal}
+                      onNewFile={() => setNewEditorOpen(true)}
+                      onOpenFolder={handleOpenFolder}
+                      onNewTerminal={openNewTab}
+                      onOpenExtensions={() => void openSettingsTab("extensions")}
+                      onOpenSettings={() => void openSettingsTab("general")}
+                      onOpenCommandPalette={() => setCommandPaletteOpen(true)}
                     />
                   </div>
                 </div>
@@ -2466,7 +2464,7 @@ listen<{
             </div>
           )}
 
-          <ExtensionOverlayHost layer="foreground" />
+          <ExtensionOverlayHost layer="foreground" workspaceRoot={explorerRoot} />
 
           <Toaster position="bottom-right" />
 

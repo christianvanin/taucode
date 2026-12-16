@@ -8,7 +8,6 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button } from "@/components/ui/button";
 import {
   Download01Icon,
-  Loading03Icon,
   AlertCircleIcon,
   Refresh01Icon,
   CheckmarkCircle01Icon,
@@ -927,9 +926,12 @@ function AntigravityPaneComponent({
       <div className="relative flex-1 min-h-0 bg-background overflow-hidden flex flex-col">
         {/* Schermata di caricamento / verifica iniziale */}
         {checking && (
-          <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-            <HugeiconsIcon icon={Loading03Icon} size={28} className="animate-spin text-primary mb-3" />
-            <p className="text-xs text-muted-foreground">{t("antigravityPane.checkingEnv")}</p>
+          <div className="ag-panel-pulse flex h-full w-full items-center justify-center p-6 select-none">
+            <img
+              src="/antigravity/antigravity.svg"
+              alt="Antigravity"
+              className="size-12 object-contain select-none pointer-events-none"
+            />
           </div>
         )}
 
@@ -1023,20 +1025,12 @@ function AntigravityPaneComponent({
 
         {/* Loading / Starting State */}
         {!checking && !error && status?.installed && !isReady && !installing && (
-          <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-            <div className="mb-5 flex size-14 items-center justify-center">
-              <img
-                src="/antigravity/antigravity.svg"
-                alt="Antigravity Logo"
-                className="size-14 object-contain animate-pulse select-none pointer-events-none"
-              />
-            </div>
-            <h3 className="mb-1 text-sm font-semibold text-foreground">
-              {t("antigravityPane.startingTitle")}
-            </h3>
-            <p className="max-w-[280px] text-xs text-muted-foreground leading-relaxed">
-              {t("antigravityPane.startingDesc")}
-            </p>
+          <div className="ag-panel-pulse flex h-full w-full items-center justify-center p-6 select-none">
+            <img
+              src="/antigravity/antigravity.svg"
+              alt="Antigravity"
+              className="size-12 object-contain select-none pointer-events-none"
+            />
           </div>
         )}
 
@@ -1044,9 +1038,14 @@ function AntigravityPaneComponent({
         {!checking && !error && isReady && (
           <div className="relative flex-1 w-full h-full min-h-0 bg-background overflow-hidden overscroll-contain">
             {!iframeLoaded && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/80 backdrop-blur-sm pointer-events-none transition-opacity duration-300">
-                <HugeiconsIcon icon={Loading03Icon} size={22} className="animate-spin text-primary mb-2" />
-                <span className="text-xs text-muted-foreground font-medium">{t("antigravityPane.loadingWorkspace")}</span>
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-background pointer-events-none transition-opacity duration-300">
+                <div className="ag-panel-pulse flex h-full w-full items-center justify-center">
+                  <img
+                    src="/antigravity/antigravity.svg"
+                    alt="Antigravity"
+                    className="size-12 object-contain select-none pointer-events-none"
+                  />
+                </div>
               </div>
             )}
             {iframeError && (

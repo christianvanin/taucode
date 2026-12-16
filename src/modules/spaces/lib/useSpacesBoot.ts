@@ -10,8 +10,8 @@ import { DEFAULT_SPACE_ID } from "@/modules/tabs/lib/useTabs";
 import { isLeaf, type PaneNode } from "@/modules/terminal/lib/panes";
 import { parseWorkspaceScopeKey, type WorkspaceEnv } from "@/modules/workspace";
 import { useEffect, useRef } from "react";
-import { activeSpaceEnv, freshTabCwd } from "./activeSpace";
-import { freshTerminalTab, hydrateTabs } from "./serialize";
+import { activeSpaceEnv } from "./activeSpace";
+import { hydrateTabs } from "./serialize";
 import {
   deleteSpaceData,
   loadAll,
@@ -278,22 +278,10 @@ export function useSpacesBoot({
 
         setActiveSpaceForNewTabs(active);
 
-        // Apply the space's env+home before the fresh-tab fallback and spawns
-        // below; env is set synchronously so cwd resolution picks WSL vs local.
+        // Apply the space's env+home before restoring tabs;
+        // empty spaces intentionally stay empty so the Welcome tab is shown.
         const env = activeSpaceEnv(cleanedSpaces, active);
-        const restoredHome = await adoptWorkspaceEnv(env);
-
-        // Every space must never be empty, else its tab list shows nothing.
-        for (const sp of cleanedSpaces) {
-          if (!restored.some((t) => t.spaceId === sp.id)) {
-            const spEnv = sp.env ?? { kind: "local" };
-            const cwd =
-              sp.id === active
-                ? freshTabCwd(spEnv, restoredHome, launchCwd, home)
-                : (sp.root ?? (spEnv.kind === "local" ? (launchCwd ?? home) : null));
-            restored.push(freshTerminalTab(sp.id, cwd, allocId));
-          }
-        }
+        await adoptWorkspaceEnv(env);
 
         await Promise.allSettled([
           ...uniqueCwds(restored).map((cwd) => native.workspaceAuthorize(cwd)),
@@ -310,8 +298,8 @@ export function useSpacesBoot({
 
         const inActive = restored.filter((t) => t.spaceId === active);
         const idx = states.get(active)?.activeTabIndex ?? 0;
-        const activeTab = inActive[idx] ?? inActive[0] ?? restored[0];
-        replaceTabs(restored, activeTab.id);
+        const activeTab = inActive[idx] ?? inActive[0];
+        replaceTabs(restored, activeTab?.id ?? 0);
       } catch (e) {
         console.error("[terax] spaces boot failed:", e);
       } finally {

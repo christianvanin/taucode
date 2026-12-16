@@ -7,9 +7,22 @@ export function overlayKey(extensionId: string, overlayId: string): string {
   return `${extensionId}:${overlayId}`;
 }
 
+export interface ExtensionContextActionPayload {
+  commandId: string;
+  action: string;
+  context?: {
+    filePath?: string;
+    isDir?: boolean;
+    workspaceRoot?: string | null;
+    params?: Record<string, unknown>;
+  };
+}
+
 interface ExtensionOverlayState {
   /** Explicit visibility overrides keyed by `${extensionId}:${overlayId}`. */
   visibleMap: Record<string, boolean>;
+  /** Pending context action payload to deliver once an overlay finishes initializing. */
+  pendingContextByOverlay: Record<string, ExtensionContextActionPayload>;
   /** Background overlays currently reporting active visual rendering, keyed by `${extensionId}:${overlayId}`. */
   activeBackgrounds: Record<string, boolean>;
   /** CSS variables contributed per extensionId. */
@@ -25,6 +38,15 @@ interface ExtensionOverlayState {
     overlayId: string,
     visible: boolean,
   ) => void;
+  setOverlayContext: (
+    extensionId: string,
+    overlayId: string,
+    payload: ExtensionContextActionPayload,
+  ) => void;
+  consumeOverlayContext: (
+    extensionId: string,
+    overlayId: string,
+  ) => ExtensionContextActionPayload | null;
   toggleOverlay: (
     extensionId: string,
     overlayId: string,
@@ -75,6 +97,7 @@ function applyCssVarsToDocument(
 export const useExtensionOverlayStore = create<ExtensionOverlayState>(
   (set, get) => ({
     visibleMap: {},
+    pendingContextByOverlay: {},
     activeBackgrounds: {},
     cssVarsByExtension: {},
 
@@ -89,6 +112,29 @@ export const useExtensionOverlayStore = create<ExtensionOverlayState>(
       set((state) => ({
         visibleMap: { ...state.visibleMap, [k]: visible },
       }));
+    },
+
+    setOverlayContext: (extensionId, overlayId, payload) => {
+      const k = overlayKey(extensionId, overlayId);
+      set((state) => ({
+        pendingContextByOverlay: {
+          ...state.pendingContextByOverlay,
+          [k]: payload,
+        },
+      }));
+    },
+
+    consumeOverlayContext: (extensionId, overlayId) => {
+      const k = overlayKey(extensionId, overlayId);
+      const pending = get().pendingContextByOverlay[k] ?? null;
+      if (pending) {
+        set((state) => {
+          const next = { ...state.pendingContextByOverlay };
+          delete next[k];
+          return { pendingContextByOverlay: next };
+        });
+      }
+      return pending;
     },
 
     toggleOverlay: (extensionId, overlayId, defaultVisible) => {

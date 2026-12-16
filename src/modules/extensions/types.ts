@@ -72,6 +72,20 @@ export interface ExtensionHeaderActionContribution {
   toggleOverlay?: string;
 }
 
+export interface ExtensionContextMenuContribution {
+  id: string;
+  title: string;
+  titleI18n?: Record<string, string>;
+  icon?: string;
+  /** "file" | "dir" | "any" (default "file") */
+  target?: "file" | "dir" | "any";
+  fileExtensions?: string[];
+  action: string;
+  params?: Record<string, unknown>;
+  submenu?: string;
+  submenuI18n?: Record<string, string>;
+}
+
 export interface ExtensionContributes {
   tabs?: ExtensionTabContribution[];
   settings?: ExtensionSettingsContribution[];
@@ -80,6 +94,7 @@ export interface ExtensionContributes {
   commands?: ExtensionCommandContribution[];
   overlays?: ExtensionOverlayContribution[];
   headerActions?: ExtensionHeaderActionContribution[];
+  contextMenus?: ExtensionContextMenuContribution[];
 }
 
 export type ExtensionIcon =

@@ -12,6 +12,7 @@ import {
   subscribeExtensionMessage,
   useExtensionOverlayStore,
 } from "../overlayStore";
+import { handleExtensionBridgeMessage } from "../extensionBridge";
 import type { ExtensionTab } from "@/modules/tabs/lib/useTabs";
 import { Button } from "@/components/ui/button";
 import { Loading03Icon, PackageIcon } from "@hugeicons/core-free-icons";
@@ -171,6 +172,15 @@ export function ExtensionTabHost({
           break;
         }
         default:
+          handleExtensionBridgeMessage(
+            type,
+            payload,
+            iframeRef.current?.contentWindow,
+            {
+              extensionId,
+              workspaceRoot,
+            },
+          );
           break;
       }
     };
