@@ -32,6 +32,26 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
 import { useTranslation } from "@/modules/i18n";
 
+const ALLOWED_REMOTE_ICON_HOSTS = new Set([
+  "raw.githubusercontent.com",
+  "github.com",
+  "avatars.githubusercontent.com",
+  "user-images.githubusercontent.com",
+  "private-user-images.githubusercontent.com",
+]);
+
+function sanitizeRemoteIconUrl(url?: string | null): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return null;
+    if (!ALLOWED_REMOTE_ICON_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function ExtensionsSection() {
   const { t } = useTranslation();
   const { resolvedMode } = useTheme();
@@ -62,6 +82,7 @@ export function ExtensionsSection() {
   const [gitUrl, setGitUrl] = useState("");
   const [isCloning, setIsCloning] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
   const linkInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -400,11 +421,15 @@ export function ExtensionsSection() {
                 const stars = repoStars[item.repoUrl];
                 const repoVersion = repoVersions[item.repoUrl];
                 const localIcon = installedExt ? getExtensionIconPath(installedExt, resolvedMode) : null;
-                const remoteIcon =
+                const remoteIcon = sanitizeRemoteIconUrl(
                   resolvedMode === "light"
                     ? item.iconLight || item.icon || item.iconDark
-                    : item.iconDark || item.icon || item.iconLight;
-                const iconSrc = localIcon ? convertFileSrc(localIcon) : remoteIcon || null;
+                    : item.iconDark || item.icon || item.iconLight,
+                );
+                const iconSrc = localIcon
+                  ? convertFileSrc(localIcon.replace(/\\/g, "/"))
+                  : remoteIcon || null;
+                const showIcon = Boolean(iconSrc) && !failedIcons[item.id];
                 return (
                   <div
                     key={item.id}
@@ -413,13 +438,16 @@ export function ExtensionsSection() {
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <div
                         className={`flex size-10 shrink-0 items-center justify-center rounded-lg overflow-hidden ${
-                          iconSrc ? "bg-transparent" : "border border-border bg-muted"
+                          showIcon ? "bg-transparent" : "border border-border bg-muted"
                         }`}
                       >
-                        {iconSrc ? (
+                        {showIcon && iconSrc ? (
                           <img
                             src={iconSrc}
                             alt={item.name}
+                            onError={() =>
+                              setFailedIcons((prev) => ({ ...prev, [item.id]: true }))
+                            }
                             className="size-full object-contain p-0.5"
                           />
                         ) : (

@@ -1,13 +1,64 @@
 // Copyright (c) 2026 christianvanin
 // Licensed under the GNU GPLv3 (see LICENSE).
 
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 
 pub const EXTENSION_MANIFEST_FILENAME: &str = "taucode-extension.json";
 pub const EXTENSIONS_STATE_FILENAME: &str = "extensions.state.json";
+
+const MAX_EXTENSION_DOWNLOAD_BYTES: u64 = 100 * 1024 * 1024; // 100 MiB
+const MAX_EXTENSION_EXTRACTED_BYTES: u64 = 250 * 1024 * 1024; // 250 MiB
+const MAX_EXTENSION_ARCHIVE_FILES: usize = 5_000;
+
+/// Valida che un identificatore (extension id, skill name) sia un singolo segmento sicuro senza path traversal.
+fn validate_safe_id(id: &str, label: &str) -> Result<(), String> {
+    if id.is_empty() || id.len() > 128 {
+        return Err(format!("{} non valido: lunghezza fuori intervallo (1..=128).", label));
+    }
+    if id.starts_with('.') || id.ends_with('.') || id.contains("..") {
+        return Err(format!("{} non valido: '{}' contiene sequenze di percorso non consentite.", label, id));
+    }
+    if !id
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    {
+        return Err(format!(
+            "{} non valido: '{}' può contenere solo lettere ASCII, cifre, '.', '_' o '-'.",
+            label, id
+        ));
+    }
+    Ok(())
+}
+
+/// Risolve un percorso relativo garantendo che resti confinato all'interno di `base_dir` (blocca `..` e path assoluti).
+fn resolve_contained_path(base_dir: &Path, rel: &str) -> Option<PathBuf> {
+    let trimmed = rel.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = trimmed.replace('\\', "/");
+    let rel_path = Path::new(&normalized);
+    if rel_path.is_absolute() {
+        return None;
+    }
+    let mut has_normal = false;
+    for comp in rel_path.components() {
+        match comp {
+            Component::Normal(_) => has_normal = true,
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    if !has_normal {
+        return None;
+    }
+    Some(base_dir.join(rel_path))
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExtensionTabContribution {
@@ -226,7 +277,9 @@ impl ExtensionManifest {
         }
 
         let to_abs = |rel_opt: Option<String>| -> Option<String> {
-            rel_opt.map(|rel| base_dir.join(rel).to_string_lossy().to_string())
+            rel_opt
+                .and_then(|rel| resolve_contained_path(base_dir, &rel))
+                .map(|p| p.to_string_lossy().to_string())
         };
 
         (to_abs(default_rel), to_abs(light_rel), to_abs(dark_rel))
@@ -330,7 +383,7 @@ fn save_disabled_extensions(disabled: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Copia ricorsiva sicura di una cartella
+/// Copia ricorsiva sicura di una cartella (ignora i symlink per prevenire fuga dalla sandbox)
 pub fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     if !dst.exists() {
         std::fs::create_dir_all(dst)?;
@@ -338,10 +391,13 @@ pub fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let ty = entry.file_type()?;
+        if ty.is_symlink() {
+            continue;
+        }
         let dest_path = dst.join(entry.file_name());
         if ty.is_dir() {
             copy_dir_all(&entry.path(), &dest_path)?;
-        } else {
+        } else if ty.is_file() {
             std::fs::copy(entry.path(), dest_path)?;
         }
     }
@@ -366,6 +422,9 @@ pub fn scan_installed_extensions() -> Result<Vec<ExtensionInfo>, String> {
             if manifest_path.exists() {
                 if let Ok(raw) = std::fs::read_to_string(&manifest_path) {
                     if let Ok(manifest) = serde_json::from_str::<ExtensionManifest>(&raw) {
+                        if validate_safe_id(&manifest.id, "Extension ID").is_err() {
+                            continue;
+                        }
                         let is_enabled = !disabled_ids.contains(&manifest.id);
                         let (icon_path, icon_path_light, icon_path_dark) = manifest.resolve_icons(&path);
 
@@ -443,8 +502,13 @@ pub fn sync_extensions_ai_assets_silent() -> Result<(), String> {
             for ext in &active_extensions {
                 let ext_dir = PathBuf::from(&ext.dir_path);
                 for skill_contrib in &ext.contributes.skills {
+                    if validate_safe_id(&skill_contrib.name, "Skill name").is_err() {
+                        continue;
+                    }
+                    let Some(source) = resolve_contained_path(&ext_dir, &skill_contrib.path) else {
+                        continue;
+                    };
                     let target = skills_dir.join(&skill_contrib.name);
-                    let source = ext_dir.join(&skill_contrib.path);
                     if source.exists() && source.is_dir() {
                         let _ = copy_dir_all(&source, &target);
                         // Salva metadati dell'estensione sorgente nella skill
@@ -620,15 +684,15 @@ pub async fn uninstall_extension(app: AppHandle, ext_id: String) -> Result<(), S
             }
         }
 
-        if target_dir.is_none() {
+        if target_dir.is_none() && validate_safe_id(&ext_id, "Extension ID").is_ok() {
             let fallback = dir.join(&ext_id);
-            if fallback.exists() {
+            if fallback.exists() && fallback.parent() == Some(dir.as_path()) {
                 target_dir = Some(fallback);
             }
         }
 
         if let Some(ext_dir) = target_dir {
-            if ext_dir.exists() {
+            if ext_dir.exists() && ext_dir.parent() == Some(dir.as_path()) {
                 std::fs::remove_dir_all(&ext_dir).map_err(|e| format!("Errore eliminazione cartella estensione: {}", e))?;
             }
         }
@@ -645,105 +709,291 @@ pub async fn uninstall_extension(app: AppHandle, ext_id: String) -> Result<(), S
     .await
 }
 
+fn install_extension_from_dir(app: &AppHandle, ext_root: &Path) -> Result<ExtensionInfo, String> {
+    let manifest_raw = std::fs::read_to_string(ext_root.join(EXTENSION_MANIFEST_FILENAME))
+        .map_err(|e| format!("Impossibile leggere manifest: {}", e))?;
+    let manifest: ExtensionManifest = serde_json::from_str(&manifest_raw)
+        .map_err(|e| format!("Errore parsing '{}': {}", EXTENSION_MANIFEST_FILENAME, e))?;
+
+    validate_safe_id(&manifest.id, "Extension ID")?;
+
+    let base_dir = get_taucode_extensions_dir()?;
+    let dest_dir = base_dir.join(&manifest.id);
+    if dest_dir.parent() != Some(base_dir.as_path()) {
+        return Err("Percorso di destinazione estensione non valido.".to_string());
+    }
+    if dest_dir.exists() {
+        let _ = std::fs::remove_dir_all(&dest_dir);
+    }
+
+    copy_dir_all(ext_root, &dest_dir)
+        .map_err(|e| format!("Errore copia estensione nella cartella globale: {}", e))?;
+
+    // Assicura che la nuova estensione sia abilitata
+    let mut disabled = load_disabled_extensions();
+    disabled.retain(|id| id != &manifest.id);
+    let _ = save_disabled_extensions(&disabled);
+
+    // Sincronizza subito Skill e MCP
+    sync_extensions_ai_assets(app)?;
+
+    let (icon_path, icon_path_light, icon_path_dark) = manifest.resolve_icons(&dest_dir);
+
+    Ok(ExtensionInfo {
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        display_name: manifest.display_name.unwrap_or_default(),
+        description: manifest.description.unwrap_or_default(),
+        author: manifest.author.unwrap_or_default(),
+        icon_path,
+        icon_path_light,
+        icon_path_dark,
+        homepage: manifest.homepage,
+        display_name_i18n: manifest.display_name_i18n,
+        description_i18n: manifest.description_i18n,
+        dir_path: dest_dir.to_string_lossy().to_string(),
+        enabled: true,
+        contributes: manifest.contributes,
+    })
+}
+
+fn install_extension_from_zip_file(app: &AppHandle, path: &Path) -> Result<ExtensionInfo, String> {
+    if !path.exists() {
+        return Err(format!("File archivio non trovato: {}", path.display()));
+    }
+
+    let temp_dir = tempfile::tempdir().map_err(|e| format!("Errore creazione cartella temporanea: {}", e))?;
+    let file = std::fs::File::open(path).map_err(|e| format!("Errore apertura file {}: {}", path.display(), e))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Errore lettura archivio (.tauext / .zip): {}", e))?;
+
+    if archive.len() > MAX_EXTENSION_ARCHIVE_FILES {
+        return Err(format!(
+            "Archivio non valido: contiene troppi file ({} > max {}).",
+            archive.len(),
+            MAX_EXTENSION_ARCHIVE_FILES
+        ));
+    }
+
+    let mut total_extracted: u64 = 0;
+
+    for i in 0..archive.len() {
+        let f = archive.by_index(i).map_err(|e| e.to_string())?;
+        // Salta eventuali symlink nell'archivio ZIP
+        if f.unix_mode().map(|m| (m & 0o170000) == 0o120000).unwrap_or(false) {
+            continue;
+        }
+        let outpath = match f.enclosed_name() {
+            Some(p) => temp_dir.path().join(p),
+            None => continue,
+        };
+
+        if f.is_dir() {
+            std::fs::create_dir_all(&outpath).map_err(|e| e.to_string())?;
+        } else {
+            if let Some(p) = outpath.parent() {
+                if !p.exists() {
+                    std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                }
+            }
+            let remaining = MAX_EXTENSION_EXTRACTED_BYTES.saturating_sub(total_extracted);
+            let mut limited = f.take(remaining.saturating_add(1));
+            let mut outfile = std::fs::File::create(&outpath).map_err(|e| e.to_string())?;
+            let written = std::io::copy(&mut limited, &mut outfile).map_err(|e| e.to_string())?;
+            total_extracted = total_extracted.saturating_add(written);
+            if total_extracted > MAX_EXTENSION_EXTRACTED_BYTES {
+                return Err(format!(
+                    "Archivio rifiutato: supera la dimensione massima estraibile di {} MB.",
+                    MAX_EXTENSION_EXTRACTED_BYTES / (1024 * 1024)
+                ));
+            }
+        }
+    }
+
+    let ext_root = locate_extension_root(temp_dir.path())
+        .ok_or_else(|| format!("Manifest '{}' mancante nell'archivio ZIP.", EXTENSION_MANIFEST_FILENAME))?;
+
+    install_extension_from_dir(app, &ext_root)
+}
+
+fn is_direct_archive_url(url: &str) -> bool {
+    let without_query = url.split(&['?', '#'][..]).next().unwrap_or(url).to_lowercase();
+    without_query.ends_with(".tauext") || without_query.ends_with(".zip")
+}
+
+async fn download_bytes_to_temp(client: &reqwest::Client, url: &str) -> Result<tempfile::NamedTempFile, String> {
+    if !url.starts_with("https://") {
+        return Err("Per motivi di sicurezza i pacchetti estensione possono essere scaricati solo via HTTPS.".to_string());
+    }
+
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("Errore download {}: {}", url, e))?;
+
+    if resp.url().scheme() != "https" {
+        return Err("Redirect verso protocollo non sicuro (non HTTPS) bloccato.".to_string());
+    }
+
+    if !resp.status().is_success() {
+        return Err(format!("Download fallito ({}) con stato HTTP {}", url, resp.status()));
+    }
+
+    if let Some(len) = resp.content_length() {
+        if len > MAX_EXTENSION_DOWNLOAD_BYTES {
+            return Err(format!(
+                "Il pacchetto supera la dimensione massima consentita ({} MB).",
+                MAX_EXTENSION_DOWNLOAD_BYTES / (1024 * 1024)
+            ));
+        }
+    }
+
+    let mut tmp = tempfile::NamedTempFile::new()
+        .map_err(|e| format!("Errore creazione file temporaneo: {}", e))?;
+
+    let mut total: u64 = 0;
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("Errore lettura pacchetto scaricato: {}", e))?;
+        total = total.saturating_add(chunk.len() as u64);
+        if total > MAX_EXTENSION_DOWNLOAD_BYTES {
+            return Err(format!(
+                "Il pacchetto supera la dimensione massima consentita ({} MB).",
+                MAX_EXTENSION_DOWNLOAD_BYTES / (1024 * 1024)
+            ));
+        }
+        std::io::Write::write_all(&mut tmp, &chunk)
+            .map_err(|e| format!("Errore scrittura file temporaneo: {}", e))?;
+    }
+
+    if total == 0 {
+        return Err("Il pacchetto scaricato è vuoto.".to_string());
+    }
+
+    Ok(tmp)
+}
+
+async fn download_github_extension_package(owner: &str, repo: &str) -> Result<tempfile::NamedTempFile, String> {
+    let api_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("TauCode-IDE")
+        .build()
+        .map_err(|e| format!("Errore client HTTP: {}", e))?;
+
+    let dl_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .user_agent("TauCode-IDE")
+        .build()
+        .map_err(|e| format!("Errore client HTTP: {}", e))?;
+
+    let mut fallback_urls: Vec<String> = Vec::new();
+
+    // 1. Cerca pacchetto .tauext (o .zip) nell'ultima GitHub Release
+    let rel_api = format!("https://api.github.com/repos/{}/{}/releases/latest", owner, repo);
+    if let Ok(resp) = api_client.get(&rel_api).send().await {
+        if resp.status().is_success() {
+            if let Ok(val) = resp.json::<serde_json::Value>().await {
+                if let Some(assets) = val.get("assets").and_then(|v| v.as_array()) {
+                    let mut tauext_url: Option<String> = None;
+                    let mut zip_url: Option<String> = None;
+                    for asset in assets {
+                        let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+                        let dl = asset.get("browser_download_url").and_then(|v| v.as_str());
+                        if let Some(u) = dl {
+                            if name.ends_with(".tauext") && tauext_url.is_none() {
+                                tauext_url = Some(u.to_string());
+                            } else if name.ends_with(".zip") && zip_url.is_none() {
+                                zip_url = Some(u.to_string());
+                            }
+                        }
+                    }
+                    if let Some(u) = tauext_url {
+                        if let Ok(tmp) = download_bytes_to_temp(&dl_client, &u).await {
+                            return Ok(tmp);
+                        }
+                    }
+                    if let Some(u) = zip_url {
+                        if let Ok(tmp) = download_bytes_to_temp(&dl_client, &u).await {
+                            return Ok(tmp);
+                        }
+                    }
+                }
+                if let Some(zipball) = val.get("zipball_url").and_then(|v| v.as_str()) {
+                    fallback_urls.push(zipball.to_string());
+                }
+            }
+        }
+    }
+
+    // 2. Fallback: scarica l'archivio ZIP del repository GitHub (senza usare git)
+    fallback_urls.push(format!("https://github.com/{}/{}/archive/refs/heads/main.zip", owner, repo));
+    fallback_urls.push(format!("https://github.com/{}/{}/archive/refs/heads/master.zip", owner, repo));
+    fallback_urls.push(format!("https://api.github.com/repos/{}/{}/zipball", owner, repo));
+
+    let mut last_err = "Nessun pacchetto trovato sul repository GitHub.".to_string();
+    for url in fallback_urls {
+        match download_bytes_to_temp(&dl_client, &url).await {
+            Ok(tmp) => return Ok(tmp),
+            Err(e) => last_err = e,
+        }
+    }
+
+    Err(format!(
+        "Impossibile scaricare il pacchetto dell'estensione da GitHub ({}/{}): {}",
+        owner, repo, last_err
+    ))
+}
+
 #[tauri::command]
 pub async fn install_extension_zip(app: AppHandle, zip_path: String) -> Result<ExtensionInfo, String> {
     run_blocking(move || {
         let path = PathBuf::from(&zip_path);
-        if !path.exists() {
-            return Err(format!("File archivio non trovato: {}", zip_path));
-        }
-
-        let temp_dir = tempfile::tempdir().map_err(|e| format!("Errore creazione cartella temporanea: {}", e))?;
-        let file = std::fs::File::open(&path).map_err(|e| format!("Errore apertura file {}: {}", zip_path, e))?;
-        let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Errore lettura archivio (.tauext / .zip): {}", e))?;
-
-        for i in 0..archive.len() {
-            let mut f = archive.by_index(i).map_err(|e| e.to_string())?;
-            let outpath = match f.enclosed_name() {
-                Some(p) => temp_dir.path().join(p),
-                None => continue,
-            };
-
-            if f.is_dir() {
-                std::fs::create_dir_all(&outpath).map_err(|e| e.to_string())?;
-            } else {
-                if let Some(p) = outpath.parent() {
-                    if !p.exists() {
-                        std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
-                    }
-                }
-                let mut outfile = std::fs::File::create(&outpath).map_err(|e| e.to_string())?;
-                std::io::copy(&mut f, &mut outfile).map_err(|e| e.to_string())?;
-            }
-        }
-
-        let ext_root = locate_extension_root(temp_dir.path())
-            .ok_or_else(|| format!("Manifest '{}' mancante nell'archivio ZIP.", EXTENSION_MANIFEST_FILENAME))?;
-
-        let manifest_raw = std::fs::read_to_string(ext_root.join(EXTENSION_MANIFEST_FILENAME))
-            .map_err(|e| format!("Impossibile leggere manifest: {}", e))?;
-        let manifest: ExtensionManifest = serde_json::from_str(&manifest_raw)
-            .map_err(|e| format!("Errore parsing '{}': {}", EXTENSION_MANIFEST_FILENAME, e))?;
-
-        let dest_dir = get_taucode_extensions_dir()?.join(&manifest.id);
-        if dest_dir.exists() {
-            let _ = std::fs::remove_dir_all(&dest_dir);
-        }
-
-        copy_dir_all(&ext_root, &dest_dir)
-            .map_err(|e| format!("Errore copia estensione nella cartella globale: {}", e))?;
-
-        // Assicura che la nuova estensione sia abilitata
-        let mut disabled = load_disabled_extensions();
-        disabled.retain(|id| id != &manifest.id);
-        let _ = save_disabled_extensions(&disabled);
-
-        // Sincronizza subito Skill e MCP
-        sync_extensions_ai_assets(&app)?;
-
-        let (icon_path, icon_path_light, icon_path_dark) = manifest.resolve_icons(&dest_dir);
-
-        Ok(ExtensionInfo {
-            id: manifest.id,
-            name: manifest.name,
-            version: manifest.version,
-            display_name: manifest.display_name.unwrap_or_default(),
-            description: manifest.description.unwrap_or_default(),
-            author: manifest.author.unwrap_or_default(),
-            icon_path,
-            icon_path_light,
-            icon_path_dark,
-            homepage: manifest.homepage,
-            display_name_i18n: manifest.display_name_i18n,
-            description_i18n: manifest.description_i18n,
-            dir_path: dest_dir.to_string_lossy().to_string(),
-            enabled: true,
-            contributes: manifest.contributes,
-        })
+        install_extension_from_zip_file(&app, &path)
     })
     .await
 }
 
 #[tauri::command]
 pub async fn install_extension_git(app: AppHandle, repo_url: String) -> Result<ExtensionInfo, String> {
-    run_blocking(move || {
-        let trimmed_url = repo_url.trim();
-        if !trimmed_url.starts_with("http://") && !trimmed_url.starts_with("https://") && !trimmed_url.starts_with("git@") {
-            return Err("URL del repository GitHub non valido.".to_string());
-        }
+    let trimmed_url = repo_url.trim().to_string();
+    if trimmed_url.starts_with("http://") {
+        return Err("Per motivi di sicurezza usa un URL HTTPS (http:// non è consentito).".to_string());
+    }
+    if !trimmed_url.starts_with("https://") && !trimmed_url.starts_with("git@") {
+        return Err("URL del repository o pacchetto non valido.".to_string());
+    }
 
+    // 1. Download diretto se l'URL punta già a un pacchetto .tauext / .zip
+    if trimmed_url.starts_with("https://") && is_direct_archive_url(&trimmed_url) {
+        let dl_client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(60))
+            .user_agent("TauCode-IDE")
+            .build()
+            .map_err(|e| format!("Errore client HTTP: {}", e))?;
+        let tmp = download_bytes_to_temp(&dl_client, &trimmed_url).await?;
+        return run_blocking(move || install_extension_from_zip_file(&app, tmp.path())).await;
+    }
+
+    // 2. Repository GitHub: scarica direttamente il pacchetto .tauext della release o l'archivio ZIP (senza git)
+    if let Some((owner, repo)) = extract_github_owner_repo(&trimmed_url) {
+        let tmp = download_github_extension_package(&owner, &repo).await?;
+        return run_blocking(move || install_extension_from_zip_file(&app, tmp.path())).await;
+    }
+
+    // 3. Fallback per repository Git non-GitHub (es. GitLab / SSH)
+    run_blocking(move || {
         let temp_dir = tempfile::tempdir().map_err(|e| format!("Errore creazione cartella temporanea: {}", e))?;
 
-        // Esegui git clone senza bloccare il thread UI né aprire finestre console su Windows
         let mut cmd = std::process::Command::new("git");
         crate::modules::proc::hide_console(&mut cmd);
         cmd.env("GIT_TERMINAL_PROMPT", "0")
-            .args(["clone", "--depth", "1", trimmed_url])
+            .args(["clone", "--depth", "1", &trimmed_url])
             .arg(temp_dir.path());
 
         let output = cmd
             .output()
-            .map_err(|e| format!("Impossibile avviare 'git clone': {}", e))?;
+            .map_err(|e| format!("Impossibile avviare 'git clone' (verifica che Git sia installato o usa un URL GitHub / .tauext): {}", e))?;
 
         if !output.status.success() {
             let err = String::from_utf8_lossy(&output.stderr);
@@ -753,44 +1003,7 @@ pub async fn install_extension_git(app: AppHandle, repo_url: String) -> Result<E
         let ext_root = locate_extension_root(temp_dir.path())
             .ok_or_else(|| format!("Il repository clonato non contiene '{}'.", EXTENSION_MANIFEST_FILENAME))?;
 
-        let manifest_raw = std::fs::read_to_string(ext_root.join(EXTENSION_MANIFEST_FILENAME))
-            .map_err(|e| format!("Impossibile leggere manifest: {}", e))?;
-        let manifest: ExtensionManifest = serde_json::from_str(&manifest_raw)
-            .map_err(|e| format!("Errore formato '{}': {}", EXTENSION_MANIFEST_FILENAME, e))?;
-
-        let dest_dir = get_taucode_extensions_dir()?.join(&manifest.id);
-        if dest_dir.exists() {
-            let _ = std::fs::remove_dir_all(&dest_dir);
-        }
-
-        copy_dir_all(&ext_root, &dest_dir)
-            .map_err(|e| format!("Errore copia estensione nella cartella globale: {}", e))?;
-
-        let mut disabled = load_disabled_extensions();
-        disabled.retain(|id| id != &manifest.id);
-        let _ = save_disabled_extensions(&disabled);
-
-        sync_extensions_ai_assets(&app)?;
-
-        let (icon_path, icon_path_light, icon_path_dark) = manifest.resolve_icons(&dest_dir);
-
-        Ok(ExtensionInfo {
-            id: manifest.id,
-            name: manifest.name,
-            version: manifest.version,
-            display_name: manifest.display_name.unwrap_or_default(),
-            description: manifest.description.unwrap_or_default(),
-            author: manifest.author.unwrap_or_default(),
-            icon_path,
-            icon_path_light,
-            icon_path_dark,
-            homepage: manifest.homepage,
-            display_name_i18n: manifest.display_name_i18n,
-            description_i18n: manifest.description_i18n,
-            dir_path: dest_dir.to_string_lossy().to_string(),
-            enabled: true,
-            contributes: manifest.contributes,
-        })
+        install_extension_from_dir(&app, &ext_root)
     })
     .await
 }
@@ -1485,6 +1698,61 @@ mod tests {
         toggle_mcp_server_in_paths("godot-mcp", true, &paths).unwrap();
         let servers_re = collect_mcp_servers_from_sources(&sources);
         assert!(servers_re.iter().find(|s| s.name == "godot-mcp").unwrap().enabled);
+    }
+
+    #[test]
+    fn validates_safe_extension_and_skill_ids() {
+        assert!(validate_safe_id("taucode.blockbench", "Extension ID").is_ok());
+        assert!(validate_safe_id("my-ext_v2", "Extension ID").is_ok());
+
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../Desktop",
+            "..\\Desktop",
+            "foo/../bar",
+            ".hidden",
+            "trailing.",
+            "a/b",
+            "a\\b",
+            "C:\\Users\\victim",
+            "id with spaces",
+        ] {
+            assert!(
+                validate_safe_id(bad, "Extension ID").is_err(),
+                "expected '{}' to be rejected",
+                bad
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_only_contained_relative_paths() {
+        let base = Path::new("/tmp/ext");
+        assert_eq!(
+            resolve_contained_path(base, "assets/icon-dark.svg"),
+            Some(base.join("assets/icon-dark.svg"))
+        );
+        assert_eq!(
+            resolve_contained_path(base, "./skills/my-skill"),
+            Some(base.join("./skills/my-skill"))
+        );
+        for bad in [
+            "",
+            ".",
+            "./",
+            "../secret",
+            "assets/../../secret",
+            "..\\..\\Windows\\System32",
+            "/etc/passwd",
+        ] {
+            assert!(
+                resolve_contained_path(base, bad).is_none(),
+                "expected '{}' to be rejected",
+                bad
+            );
+        }
     }
 }
 

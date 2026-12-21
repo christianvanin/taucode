@@ -8,6 +8,9 @@
       "author": "christianvanin (based on Blockbench by JannisX11)",
       "repoUrl": "https://github.com/christianvanin/taucode-blockbench",
       "homepage": "https://github.com/JannisX11/blockbench",
+      "icon": "https://raw.githubusercontent.com/christianvanin/taucode-blockbench/main/assets/icon-dark.svg",
+      "iconLight": "https://raw.githubusercontent.com/christianvanin/taucode-blockbench/main/assets/icon-light.svg",
+      "iconDark": "https://raw.githubusercontent.com/christianvanin/taucode-blockbench/main/assets/icon-dark.svg",
       "tags": ["3d", "bbmodel", "mcp", "ai"]
     }
   ]

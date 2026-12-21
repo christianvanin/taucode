@@ -34,6 +34,7 @@ export function ExtensionCard({ extension }: Props) {
   const [toggling, setToggling] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [iconFailed, setIconFailed] = useState(false);
 
   const handleToggle = async (enabled: boolean) => {
     setToggling(true);
@@ -119,13 +120,14 @@ export function ExtensionCard({ extension }: Props) {
       <div className="flex items-start gap-3 min-w-0 flex-1">
         <div
           className={`flex size-10 shrink-0 items-center justify-center rounded-lg overflow-hidden ${
-            iconPath ? "bg-transparent" : "border border-border bg-muted"
+            iconPath && !iconFailed ? "bg-transparent" : "border border-border bg-muted"
           }`}
         >
-          {iconPath ? (
+          {iconPath && !iconFailed ? (
             <img
-              src={convertFileSrc(iconPath)}
+              src={convertFileSrc(iconPath.replace(/\\/g, "/"))}
               alt={title}
+              onError={() => setIconFailed(true)}
               className="size-full object-contain p-0.5"
             />
           ) : (

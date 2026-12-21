@@ -17,9 +17,11 @@ import {
   getTemplatesForProject,
   type ProjectType,
 } from "@/modules/taucode/projectAnalyzer";
+import { useTheme } from "@/modules/theme";
 import {
   ArrowReloadHorizontalIcon,
   Cancel01Icon,
+  CommandLineIcon,
   Copy01Icon,
   HammerIcon,
   PlayIcon,
@@ -171,6 +173,149 @@ const PROJECT_GROUPS: {
   },
 ];
 
+type TargetIconSpec = {
+  src: string;
+  darkSrc?: string;
+  invertDark?: boolean;
+};
+
+const TARGET_ICONS: Partial<Record<ProjectType, TargetIconSpec>> = {
+  // Web & JavaScript
+  node_npm: { src: "/runner-icons/npm.svg" },
+  node_yarn: { src: "/runner-icons/yarn.svg" },
+  node_pnpm: { src: "/runner-icons/pnpm.svg" },
+  node_bun: { src: "/runner-icons/bun.svg" },
+  deno: { src: "/runner-icons/deno.svg", invertDark: true },
+  nest_js: { src: "/runner-icons/nestjs.svg" },
+  vue_cli: { src: "/lsp-icons/vue.svg" },
+  nextjs: { src: "/runner-icons/nextjs.svg", invertDark: true },
+  vite: { src: "/runner-icons/vite.svg" },
+  astro: {
+    src: "/runner-icons/astro.svg",
+    darkSrc: "/runner-icons/astro-dark.svg",
+  },
+  nuxt: { src: "/runner-icons/nuxt.svg" },
+  sveltekit: { src: "/lsp-icons/svelte.svg" },
+  angular: { src: "/runner-icons/angular.svg" },
+  solidjs: { src: "/runner-icons/solidjs.svg" },
+  qwik: { src: "/runner-icons/qwik.svg" },
+
+  // Rust & Systems
+  rust_cargo: { src: "/lsp-icons/rust.svg", invertDark: true },
+  tauri: { src: "/runner-icons/tauri.svg" },
+  wasm_pack: { src: "/runner-icons/wasm.svg" },
+  zig: { src: "/lsp-icons/zig.svg" },
+  c_cmake: { src: "/runner-icons/cmake.svg" },
+  c_make: { src: "/runner-icons/gcc.svg" },
+  c_meson: { src: "/runner-icons/meson.svg" },
+  c_xmake: { src: "/runner-icons/xmake.svg" },
+  c_pure: { src: "/runner-icons/c.svg" },
+  cpp_pure: { src: "/lsp-icons/cpp.svg" },
+
+  // Python
+  python_uv: { src: "/runner-icons/uv.svg" },
+  python_poetry: { src: "/runner-icons/poetry.svg" },
+  python_pipenv: { src: "/lsp-icons/python.svg" },
+  python_pip: { src: "/runner-icons/pypi.svg" },
+  python_pure: { src: "/lsp-icons/python.svg" },
+  django: { src: "/runner-icons/django.svg" },
+  fastapi_flask: { src: "/runner-icons/fastapi.svg" },
+
+  // Go
+  go_modules: { src: "/lsp-icons/go.svg" },
+  go_taskfile: { src: "/runner-icons/taskfile.svg" },
+
+  // JVM
+  java_maven: { src: "/runner-icons/maven.svg" },
+  java_gradle: { src: "/runner-icons/gradle.svg", invertDark: true },
+  spring_boot: { src: "/runner-icons/spring.svg" },
+  scala_sbt: { src: "/runner-icons/scala.svg" },
+  clojure_lein: { src: "/runner-icons/clojure.svg" },
+  java_pure: { src: "/runner-icons/java.svg" },
+
+  // Mobile & Cross Platform
+  flutter: { src: "/runner-icons/flutter.svg" },
+  react_native: { src: "/runner-icons/react.svg" },
+  expo: { src: "/runner-icons/expo.svg", invertDark: true },
+  swift: { src: "/lsp-icons/swift.svg" },
+  android_gradle: { src: "/runner-icons/android.svg" },
+
+  // Game Development
+  godot: { src: "/runner-icons/godot.svg" },
+  unity: { src: "/runner-icons/unity.svg", invertDark: true },
+  unreal: { src: "/runner-icons/unreal.svg", invertDark: true },
+  love2d: { src: "/runner-icons/love2d.svg" },
+
+  // Web3
+  foundry: { src: "/runner-icons/solidity.svg", invertDark: true },
+  hardhat: { src: "/runner-icons/hardhat.svg" },
+  anchor: { src: "/runner-icons/solana.svg" },
+
+  // Science & Data
+  julia: { src: "/runner-icons/julia.svg" },
+  r_lang: { src: "/runner-icons/r.svg" },
+  mojo: { src: "/runner-icons/mojo.svg" },
+
+  // Other Languages & Tools
+  dotnet: { src: "/runner-icons/dotnet.svg" },
+  php_composer: { src: "/runner-icons/composer.svg" },
+  php_laravel: { src: "/runner-icons/laravel.svg" },
+  php_symfony: { src: "/runner-icons/symfony.svg", invertDark: true },
+  ruby_bundler: { src: "/lsp-icons/ruby.svg" },
+  ruby_rails: { src: "/runner-icons/rails.svg" },
+  ruby_pure: { src: "/lsp-icons/ruby.svg" },
+  elixir_mix: { src: "/runner-icons/elixir.svg" },
+  erlang_rebar3: { src: "/runner-icons/erlang.svg" },
+  gleam: { src: "/runner-icons/gleam.svg" },
+  haskell_cabal: { src: "/runner-icons/haskell.svg" },
+  haskell_stack: { src: "/runner-icons/haskell.svg" },
+  ocaml_dune: { src: "/runner-icons/ocaml.svg" },
+  nim: { src: "/runner-icons/nim.svg" },
+  crystal: { src: "/runner-icons/crystal.svg", invertDark: true },
+  lua_pure: { src: "/lsp-icons/lua.svg" },
+  shell_script: {
+    src: "/lsp-icons/bash.svg",
+    darkSrc: "/lsp-icons/bash-dark.svg",
+  },
+  docker: { src: "/runner-icons/docker.svg" },
+};
+
+function TargetIcon({
+  type,
+  isDark,
+  highlighted = false,
+}: {
+  type: ProjectType;
+  isDark: boolean;
+  highlighted?: boolean;
+}) {
+  const spec = TARGET_ICONS[type];
+  if (!spec) {
+    return (
+      <HugeiconsIcon
+        icon={CommandLineIcon}
+        size={15}
+        strokeWidth={1.75}
+        className={cn(
+          "shrink-0",
+          highlighted ? "text-white" : "text-muted-foreground",
+        )}
+      />
+    );
+  }
+  const onDarkBg = isDark || highlighted;
+  const src = onDarkBg && spec.darkSrc ? spec.darkSrc : spec.src;
+  const invert = Boolean(onDarkBg && spec.invertDark);
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      className={cn("size-4 shrink-0 object-contain", invert && "invert")}
+    />
+  );
+}
+
 function isSameAsDefault(a: TemplateFields, b: TemplateFields): boolean {
   return (
     a.compileSh === b.compileSh &&
@@ -283,6 +428,8 @@ function ScriptEditorCard({
 
 export function RunnersSection() {
   const { t } = useTranslation();
+  const { resolvedMode } = useTheme();
+  const isDark = resolvedMode === "dark";
   const [selectedType, setSelectedType] = useState<ProjectType>("rust_cargo");
   const [platform, setPlatform] = useState<PlatformTab>(
     IS_WINDOWS ? "win" : "unix",
@@ -293,7 +440,10 @@ export function RunnersSection() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const tauCodeTemplates = usePreferencesStore((s) => s.tauCodeTemplates);
 
-  const allOptions = useMemo(() => PROJECT_GROUPS.flatMap((g) => g.options), []);
+  const allOptions = useMemo(
+    () => PROJECT_GROUPS.flatMap((g) => g.options),
+    [],
+  );
 
   const currentOption = allOptions.find((opt) => opt.value === selectedType);
   const currentLabel = currentOption ? currentOption.label : selectedType;
@@ -398,6 +548,7 @@ export function RunnersSection() {
               className="flex h-8 min-w-[205px] cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-background/70 px-3 text-[12px] whitespace-nowrap transition-colors outline-none hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
             >
               <span className="flex min-w-0 items-center gap-2">
+                <TargetIcon type={selectedType} isDark={isDark} />
                 {hasTargetChanges && (
                   <span
                     className="size-1.5 shrink-0 rounded-full bg-amber-500"
@@ -460,10 +611,7 @@ export function RunnersSection() {
             </div>
 
             <ScrollArea className="max-h-[300px]">
-              <div
-                className="p-1"
-                onMouseLeave={() => setHoveredValue(null)}
-              >
+              <div className="p-1" onMouseLeave={() => setHoveredValue(null)}>
                 {filteredGroups.length === 0 ? (
                   <div className="py-6 text-center text-[12px] text-muted-foreground">
                     {t("settings.runners.noTargetFound")}
@@ -501,6 +649,11 @@ export function RunnersSection() {
                               )}
                             >
                               <span className="flex min-w-0 items-center gap-2">
+                                <TargetIcon
+                                  type={pt.value}
+                                  isDark={isDark}
+                                  highlighted={isHighlighted}
+                                />
                                 <span className="truncate">{pt.label}</span>
                                 {isCustom && (
                                   <span
