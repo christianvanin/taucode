@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
 import {
   allServers,
   formatBytes,
@@ -26,6 +27,7 @@ import {
   setLspActivation,
   setLspCustomServers,
 } from "@/modules/settings/store";
+import { useTheme } from "@/modules/theme";
 import {
   Copy01Icon,
   Delete02Icon,
@@ -33,18 +35,73 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { SettingRow } from "./SettingRow";
+
+type ServerIconSpec = {
+  src: string;
+  darkSrc?: string;
+  invertDark?: boolean;
+};
+
+const SERVER_ICONS: Record<string, ServerIconSpec> = {
+  typescript: { src: "/lsp-icons/typescript.svg" },
+  "rust-analyzer": { src: "/lsp-icons/rust.svg", invertDark: true },
+  pyright: { src: "/lsp-icons/python.svg" },
+  ruff: { src: "/lsp-icons/ruff-light.svg", darkSrc: "/lsp-icons/ruff.svg" },
+  gopls: { src: "/lsp-icons/go.svg" },
+  clangd: { src: "/lsp-icons/cpp.svg" },
+  zls: { src: "/lsp-icons/zig.svg" },
+  "lua-ls": { src: "/lsp-icons/lua.svg" },
+  "ruby-lsp": { src: "/lsp-icons/ruby.svg" },
+  intelephense: { src: "/lsp-icons/php.svg" },
+  "yaml-ls": { src: "/lsp-icons/yaml.svg", darkSrc: "/lsp-icons/yaml-dark.svg" },
+  "bash-ls": { src: "/lsp-icons/bash.svg", darkSrc: "/lsp-icons/bash-dark.svg" },
+  "json-ls": { src: "/lsp-icons/json.svg" },
+  "css-ls": { src: "/lsp-icons/css.svg" },
+  "html-ls": { src: "/lsp-icons/html.svg" },
+  "svelte-ls": { src: "/lsp-icons/svelte.svg" },
+  "vue-ls": { src: "/lsp-icons/vue.svg" },
+  sourcekit: { src: "/lsp-icons/swift.svg" },
+};
+
+function resolveServerIcon(
+  server: LspPreset,
+  isDark: boolean,
+): { src: string; invert: boolean } {
+  const spec = SERVER_ICONS[server.id];
+  if (spec) {
+    return {
+      src: isDark && spec.darkSrc ? spec.darkSrc : spec.src,
+      invert: Boolean(isDark && spec.invertDark),
+    };
+  }
+  const firstExt = Object.keys(server.languages)[0];
+  return {
+    src: fileIconUrl(firstExt ? `file.${firstExt}` : "file", isDark),
+    invert: false,
+  };
+}
 
 export function LspServersGroup() {
   const activation = usePreferencesStore((s) => s.lspActivation);
   const customServers = usePreferencesStore((s) => s.lspCustomServers);
-  const servers = allServers(customServers);
+  const installed = useLspManagerStore((s) => s.installed);
   const fetchStatuses = useLspManagerStore((s) => s.fetchStatuses);
 
   useEffect(() => {
     void fetchStatuses();
   }, [fetchStatuses]);
+
+  const servers = useMemo(() => {
+    const customIds = new Set(customServers.map((c) => c.id));
+    return [...allServers(customServers)].sort((a, b) => {
+      const aInstalled = customIds.has(a.id) || !!installed[a.id]?.installed;
+      const bInstalled = customIds.has(b.id) || !!installed[b.id]?.installed;
+      if (aInstalled === bInstalled) return 0;
+      return aInstalled ? -1 : 1;
+    });
+  }, [customServers, installed]);
 
   return (
     <div className="flex flex-col gap-2">
@@ -80,12 +137,14 @@ function ServerRow({
   const isDownloading = useLspManagerStore((s) => !!s.downloading[server.id]);
   const downloadServer = useLspManagerStore((s) => s.downloadServer);
   const deleteServer = useLspManagerStore((s) => s.deleteServer);
+  const { resolvedMode } = useTheme();
   const [copied, setCopied] = useState(false);
 
   const isInstalled = custom || !!info?.installed;
   const isDownloaded = !custom && info?.source === "downloaded";
   const canDownload = !custom && (info?.can_download ?? true);
   const langs = Object.keys(server.languages).join(", ");
+  const icon = resolveServerIcon(server, resolvedMode === "dark");
 
   const statusText = isDownloading
     ? "Downloading..."
@@ -103,17 +162,18 @@ function ServerRow({
 
   return (
     <SettingRow
-      title={
-        <span className="flex items-center gap-1.5 font-medium">
-          {server.name}
-          {isInstalled && (
-            <span
-              className="size-1.5 rounded-full bg-emerald-500"
-              title="Installed"
-            />
-          )}
-        </span>
+      icon={
+        <img
+          src={icon.src}
+          alt={server.name}
+          className={
+            icon.invert
+              ? "size-6 shrink-0 object-contain invert"
+              : "size-6 shrink-0 object-contain"
+          }
+        />
       }
+      title={server.name}
       description={`${server.command} (${langs}) • ${statusText}`}
     >
       <div className="flex items-center gap-2">

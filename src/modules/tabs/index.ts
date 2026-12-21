@@ -23,6 +23,7 @@ export {
   type GitHistoryTab,
   type GitCommitFileDiffTab,
   type SettingsTab,
+  type CommandPaletteTab,
   type AntigravityTab,
 type ExtensionTab,
   type TabPatch,

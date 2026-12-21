@@ -35,7 +35,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SectionHeader } from "../components/SectionHeader";
-import { SettingRow } from "../components/SettingRow";
 import {
   Download01Icon,
   Refresh01Icon,
@@ -51,9 +50,14 @@ import {
   FileUploadIcon,
   ServerStack03Icon,
   PackageIcon,
+  Search01Icon,
+  Cancel01Icon,
+  Settings01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { listen } from "@tauri-apps/api/event";
+import { useSpaces } from "@/modules/spaces";
+import { cn } from "@/lib/utils";
 import {
   type SkillInfo,
   type McpServerInfo,
@@ -87,17 +91,24 @@ interface AntigravityDownloadProgress {
 
 export function AiSection() {
   const { t } = useTranslation();
+  const activeWorkspaceRoot = useSpaces(
+    (s) => s.spaces.find((sp) => sp.id === s.activeId)?.root ?? null,
+  );
   const [status, setStatus] = useState<AntigravityStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [installing, setInstalling] = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState<AntigravityDownloadProgress | null>(null);
+  const [downloadProgress, setDownloadProgress] =
+    useState<AntigravityDownloadProgress | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
   const [skills, setSkills] = useState<SkillInfo[]>([]);
   const [skillsLoading, setSkillsLoading] = useState(true);
+  const [skillQuery, setSkillQuery] = useState("");
 
-  // Stato espansione cartelle (default aperte)
-  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
+  // Stato espansione cartelle (default chiuse)
+  const [expandedFolders, setExpandedFolders] = useState<
+    Record<string, boolean>
+  >({});
 
   const [creatingSkill, setCreatingSkill] = useState(false);
   const [importingSkill, setImportingSkill] = useState(false);
@@ -120,8 +131,13 @@ export function AiSection() {
   // Stato Server MCP
   const [mcpServers, setMcpServers] = useState<McpServerInfo[]>([]);
   const [mcpLoading, setMcpLoading] = useState(true);
-  const [expandedMcpFolders, setExpandedMcpFolders] = useState<Record<string, boolean>>({});
-  const [serverToDelete, setServerToDelete] = useState<McpServerInfo | null>(null);
+  const [mcpQuery, setMcpQuery] = useState("");
+  const [expandedMcpFolders, setExpandedMcpFolders] = useState<
+    Record<string, boolean>
+  >({});
+  const [serverToDelete, setServerToDelete] = useState<McpServerInfo | null>(
+    null,
+  );
   const [deletingServer, setDeletingServer] = useState(false);
 
   const loadStatus = useCallback(async () => {
@@ -152,14 +168,16 @@ export function AiSection() {
   const loadMcpServers = useCallback(async () => {
     setMcpLoading(true);
     try {
-      const res = await invoke<McpServerInfo[]>("list_mcp_servers");
+      const res = await invoke<McpServerInfo[]>("list_mcp_servers", {
+        workspaceRoot: activeWorkspaceRoot,
+      });
       setMcpServers(res);
     } catch (e) {
       console.error("Errore caricamento server MCP:", e);
     } finally {
       setMcpLoading(false);
     }
-  }, []);
+  }, [activeWorkspaceRoot]);
 
   useEffect(() => {
     void loadStatus();
@@ -189,8 +207,8 @@ export function AiSection() {
     };
   }, [loadStatus, loadSkills, loadMcpServers]);
 
-  // Raggruppamento delle skill per cartella (con cartelle dedicate per Antigravity, Built-in ed estensioni)
   const groupedSkills = useMemo(() => {
+    const q = skillQuery.trim().toLowerCase();
     const map: Record<string, SkillInfo[]> = {};
     for (const skill of skills) {
       const isBuiltin =
@@ -214,11 +232,20 @@ export function AiSection() {
             : isAntigravity
               ? "Antigravity"
               : skill.folder?.trim() || "Generali";
+
+      if (q) {
+        const matches =
+          skill.name.toLowerCase().includes(q) ||
+          (skill.description?.toLowerCase().includes(q) ?? false) ||
+          folder.toLowerCase().includes(q);
+        if (!matches) continue;
+      }
+
       if (!map[folder]) map[folder] = [];
       map[folder].push(skill);
     }
     return map;
-  }, [skills]);
+  }, [skills, skillQuery]);
 
   const folders = useMemo(() => {
     const keys = Object.keys(groupedSkills);
@@ -227,8 +254,12 @@ export function AiSection() {
       if (b === "Built-in") return 1;
       if (a === "Antigravity") return -1;
       if (b === "Antigravity") return 1;
-      const aIsExt = groupedSkills[a]?.some((s) => Boolean(s.extension_id || s.extension_name));
-      const bIsExt = groupedSkills[b]?.some((s) => Boolean(s.extension_id || s.extension_name));
+      const aIsExt = groupedSkills[a]?.some((s) =>
+        Boolean(s.extension_id || s.extension_name),
+      );
+      const bIsExt = groupedSkills[b]?.some((s) =>
+        Boolean(s.extension_id || s.extension_name),
+      );
       if (!aIsExt && bIsExt) return -1;
       if (aIsExt && !bIsExt) return 1;
       if (a === "Generali") return -1;
@@ -237,29 +268,51 @@ export function AiSection() {
     });
   }, [groupedSkills]);
 
-  // Raggruppamento dei Server MCP per cartella (con cartelle dedicate per ciascuna estensione)
+  const activeSkillsCount = useMemo(
+    () => skills.filter((s) => s.enabled).length,
+    [skills],
+  );
+
   const groupedMcp = useMemo(() => {
+    const q = mcpQuery.trim().toLowerCase();
     const map: Record<string, McpServerInfo[]> = {};
     for (const server of mcpServers) {
       const folder =
-        server.extension_name || server.extension_id
+        server.source_label ||
+        (server.extension_name || server.extension_id
           ? (server.extension_name || server.extension_id)!
-          : "Server MCP Globali";
+          : "Antigravity (Globali)");
+      if (q) {
+        const target =
+          server.transport === "sse" || server.transport === "http"
+            ? server.url || ""
+            : `${server.command} ${server.args.join(" ")}`;
+        const matches =
+          server.name.toLowerCase().includes(q) ||
+          folder.toLowerCase().includes(q) ||
+          target.toLowerCase().includes(q);
+        if (!matches) continue;
+      }
       if (!map[folder]) map[folder] = [];
       map[folder].push(server);
     }
     return map;
-  }, [mcpServers]);
+  }, [mcpServers, mcpQuery]);
 
   const mcpFolders = useMemo(() => {
     const keys = Object.keys(groupedMcp);
+    const rankOf = (folder: string) => {
+      const first = groupedMcp[folder]?.[0];
+      if (!first) return 99;
+      if (first.source === "antigravity-global") return 0;
+      if (first.source === "workspace") return 1;
+      if (first.source === "antigravity-plugin") return 2;
+      return 3;
+    };
     return keys.sort((a, b) => {
-      const aIsExt = groupedMcp[a]?.some((s) => Boolean(s.is_extension_provided || s.extension_id || s.extension_name));
-      const bIsExt = groupedMcp[b]?.some((s) => Boolean(s.is_extension_provided || s.extension_id || s.extension_name));
-      if (!aIsExt && bIsExt) return -1;
-      if (aIsExt && !bIsExt) return 1;
-      if (a === "Server MCP Globali") return -1;
-      if (b === "Server MCP Globali") return 1;
+      const ra = rankOf(a);
+      const rb = rankOf(b);
+      if (ra !== rb) return ra - rb;
       return a.localeCompare(b);
     });
   }, [groupedMcp]);
@@ -267,14 +320,14 @@ export function AiSection() {
   const toggleFolderExpand = useCallback((folder: string) => {
     setExpandedFolders((prev) => ({
       ...prev,
-      [folder]: prev[folder] === undefined ? false : !prev[folder],
+      [folder]: !prev[folder],
     }));
   }, []);
 
   const toggleMcpFolderExpand = useCallback((folder: string) => {
     setExpandedMcpFolders((prev) => ({
       ...prev,
-      [folder]: prev[folder] === undefined ? false : !prev[folder],
+      [folder]: !prev[folder],
     }));
   }, []);
 
@@ -290,13 +343,15 @@ export function AiSection() {
           invoke("toggle_mcp_server", {
             name: s.name,
             enabled: newEnabled,
-          })
-        )
+            sourcePath: s.source_path,
+            sourcePaths: s.source_paths,
+          }),
+        ),
       );
       toast.success(
         newEnabled
           ? `Tutti i server MCP in "${folder}" sono stati attivati`
-          : `Tutti i server MCP in "${folder}" sono stati disattivati`
+          : `Tutti i server MCP in "${folder}" sono stati disattivati`,
       );
       await loadMcpServers();
     } catch (e) {
@@ -315,7 +370,7 @@ export function AiSection() {
         "antigravity-download-progress",
         (event) => {
           setDownloadProgress(event.payload);
-        }
+        },
       );
 
       await invoke("install_or_update_antigravity");
@@ -340,11 +395,14 @@ export function AiSection() {
     if (creatingSkill) return;
     setCreatingSkill(true);
     try {
-      const project = await invoke<SkillProjectInfo>("scaffold_antigravity_skill_project", {
-        name: "",
-        folder: targetFolder?.trim() || "Generali",
-        description: undefined,
-      });
+      const project = await invoke<SkillProjectInfo>(
+        "scaffold_antigravity_skill_project",
+        {
+          name: "",
+          folder: targetFolder?.trim() || "Generali",
+          description: undefined,
+        },
+      );
       await loadSkills();
       openSkillAsWorkspace({
         name: project.name,
@@ -377,11 +435,14 @@ export function AiSection() {
 
       for (const p of paths) {
         try {
-          const res = await invoke<ImportSkillResult>("import_antigravity_skills", {
-            sourcePath: p,
-            targetFolder: targetFolder?.trim() || undefined,
-            overwrite: true,
-          });
+          const res = await invoke<ImportSkillResult>(
+            "import_antigravity_skills",
+            {
+              sourcePath: p,
+              targetFolder: targetFolder?.trim() || undefined,
+              overwrite: true,
+            },
+          );
           totalImported += res.count;
           setSkills(res.skills);
           if (res.imported_skills && res.imported_skills.length > 0) {
@@ -398,15 +459,18 @@ export function AiSection() {
       if (totalImported > 0) {
         if (newlyImported.length === 1) {
           const single = newlyImported[0];
-          toast.success(`Skill "${single.name}" importata e compilata con successo!`, {
-            action: {
-              label: "Apri Workspace",
-              onClick: () => handleOpenSkillWorkspace(single),
+          toast.success(
+            `Skill "${single.name}" importata e compilata con successo!`,
+            {
+              action: {
+                label: "Apri Workspace",
+                onClick: () => handleOpenSkillWorkspace(single),
+              },
             },
-          });
+          );
         } else {
           toast.success(
-            `${totalImported} skill importate e compilate con successo!`
+            `${totalImported} skill importate e compilate con successo!`,
           );
         }
         await loadSkills();
@@ -465,7 +529,6 @@ export function AiSection() {
     [importingSkill, handleImportPaths],
   );
 
-  // Drag & drop da Explorer / Finder su WebView
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | null = null;
@@ -504,7 +567,8 @@ export function AiSection() {
           if (!dropZone || p.paths.length === 0) return;
 
           const folderEl = el?.closest<HTMLElement>("[data-skill-folder]");
-          const targetFolder = folderEl?.getAttribute("data-skill-folder") || undefined;
+          const targetFolder =
+            folderEl?.getAttribute("data-skill-folder") || undefined;
 
           void handleImportPaths(p.paths, targetFolder);
         }
@@ -524,9 +588,10 @@ export function AiSection() {
 
   const handleToggleSkill = async (skill: SkillInfo) => {
     const nextState = !skill.enabled;
-    // Aggiornamento ottimistico
     setSkills((prev) =>
-      prev.map((s) => (s.name === skill.name ? { ...s, enabled: nextState } : s))
+      prev.map((s) =>
+        s.name === skill.name ? { ...s, enabled: nextState } : s,
+      ),
     );
     try {
       await invoke("toggle_antigravity_skill", {
@@ -539,27 +604,29 @@ export function AiSection() {
     }
   };
 
-  // Master Switch per cartella: attiva o disattiva tutte le skill appartenenti alla cartella
   const handleToggleFolder = async (folder: string) => {
     const folderSkills = groupedSkills[folder] || [];
-    const allEnabled = folderSkills.length > 0 && folderSkills.every((s) => s.enabled);
+    const allEnabled =
+      folderSkills.length > 0 && folderSkills.every((s) => s.enabled);
     const nextState = !allEnabled;
 
-    // Aggiornamento ottimistico immediato
     setSkills((prev) =>
       prev.map((s) => {
         const sFolder = s.folder?.trim() || "Generali";
         return sFolder.toLowerCase() === folder.toLowerCase()
           ? { ...s, enabled: nextState }
           : s;
-      })
+      }),
     );
 
     try {
-      const updated = await invoke<SkillInfo[]>("toggle_antigravity_skill_folder", {
-        folder,
-        enabled: nextState,
-      });
+      const updated = await invoke<SkillInfo[]>(
+        "toggle_antigravity_skill_folder",
+        {
+          folder,
+          enabled: nextState,
+        },
+      );
       setSkills(updated);
     } catch (e) {
       console.error("Errore toggle folder:", e);
@@ -581,10 +648,13 @@ export function AiSection() {
     }
     setRenamingFolder(true);
     try {
-      const updated = await invoke<SkillInfo[]>("rename_antigravity_skill_folder", {
-        oldFolder: folderToRename,
-        newFolder: clean,
-      });
+      const updated = await invoke<SkillInfo[]>(
+        "rename_antigravity_skill_folder",
+        {
+          oldFolder: folderToRename,
+          newFolder: clean,
+        },
+      );
       setSkills(updated);
       setRenameDialogOpen(false);
     } catch (e) {
@@ -606,8 +676,9 @@ export function AiSection() {
     if (!skillToDelete) return;
     setDeleting(true);
     const target = skillToDelete;
-    // Rimozione ottimistica immediata dall'interfaccia
-    setSkills((prev) => prev.filter((s) => s.name !== target.name && s.dir !== target.dir));
+    setSkills((prev) =>
+      prev.filter((s) => s.name !== target.name && s.dir !== target.dir),
+    );
     try {
       await invoke("delete_antigravity_skill", {
         name: target.name,
@@ -630,10 +701,12 @@ export function AiSection() {
       await invoke("toggle_mcp_server", {
         name: server.name,
         enabled: !server.enabled,
+        sourcePath: server.source_path,
+        sourcePaths: server.source_paths,
       });
       await loadMcpServers();
       toast.success(
-        `Server MCP "${server.name}" ${!server.enabled ? "attivato" : "disattivato"}`
+        `Server MCP "${server.name}" ${!server.enabled ? "attivato" : "disattivato"}`,
       );
     } catch (e) {
       toast.error(`Errore attivazione server MCP: ${e}`);
@@ -644,7 +717,11 @@ export function AiSection() {
     if (!serverToDelete) return;
     setDeletingServer(true);
     try {
-      await invoke("delete_mcp_server", { name: serverToDelete.name });
+      await invoke("delete_mcp_server", {
+        name: serverToDelete.name,
+        sourcePath: serverToDelete.source_path,
+        sourcePaths: serverToDelete.source_paths,
+      });
       toast.success(`Server MCP "${serverToDelete.name}" rimosso con successo`);
       setServerToDelete(null);
       await loadMcpServers();
@@ -655,62 +732,89 @@ export function AiSection() {
     }
   };
 
+  const isFilteringSkills = skillQuery.trim().length > 0;
+  const isFilteringMcp = mcpQuery.trim().length > 0;
+
   return (
-    <div className="flex flex-col gap-6 select-none">
+    <div className="flex flex-col gap-7 pb-10 select-none">
       {/* SEZIONE 1: STATO MOTORE ANTIGRAVITY */}
-      <div>
+      <section className="flex flex-col gap-3 border-b border-border/60 pb-6">
         <SectionHeader
           title={t("settings.ai.engineTitle")}
           description={t("settings.ai.engineDesc")}
         />
 
         <div className="flex flex-col gap-2">
-          <SettingRow
-            title={t("settings.ai.cliStatus")}
-            description={t("settings.ai.cliStatusDesc")}
-          >
-            <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-between gap-4 py-1">
+            <div className="flex min-w-0 items-center gap-3">
+              <img
+                src="/antigravity/antigravity.svg"
+                alt="Antigravity"
+                className="size-5 shrink-0 object-contain"
+              />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-[12.5px] font-medium text-foreground">
+                    {t("settings.ai.cliStatus")}
+                  </span>
+                  {!statusLoading && status?.installed && (
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      v{status.version || t("common.default")}
+                    </span>
+                  )}
+                  {!statusLoading && status?.update_available && (
+                    <span className="text-[11px] text-muted-foreground">
+                      {t("settings.ai.updateAvailable", {
+                        version: status.latest_version ?? "",
+                      })}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10.5px] leading-relaxed text-muted-foreground">
+                  {t("settings.ai.cliStatusDesc")}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
               {statusLoading ? (
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <HugeiconsIcon icon={Loading03Icon} size={14} className="animate-spin text-primary" />
+                  <HugeiconsIcon
+                    icon={Loading03Icon}
+                    size={13}
+                    className="animate-spin text-muted-foreground"
+                  />
                   <span>{t("settings.ai.verifying")}</span>
                 </div>
               ) : status?.installed ? (
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs text-foreground font-mono">
-                    v{status.version || t("common.default")}
-                  </span>
-
+                <>
                   <button
                     type="button"
                     title={t("settings.ai.refreshTooltip")}
                     disabled={statusLoading}
                     onClick={() => void loadStatus()}
-                    className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+                    className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
                   >
                     <HugeiconsIcon
                       icon={Refresh01Icon}
-                      size={12}
+                      size={13}
                       className={statusLoading ? "animate-spin" : ""}
                     />
                   </button>
-
-                  {status.update_available && (
-                    <span className="text-xs text-muted-foreground">
-                      {t("settings.ai.updateAvailable", { version: status.latest_version ?? "" })}
-                    </span>
-                  )}
-
                   <Button
                     variant={status.update_available ? "default" : "outline"}
                     size="sm"
                     disabled={installing}
                     onClick={handleInstallOrUpdate}
-                    className="h-7 text-xs gap-1.5 ml-1"
+                    className="h-7 cursor-pointer gap-1.5 px-2.5 text-xs"
                   >
                     {installing ? (
                       <>
-                        <HugeiconsIcon icon={Loading03Icon} size={12} className="animate-spin" />
+                        <HugeiconsIcon
+                          icon={Loading03Icon}
+                          size={12}
+                          className="animate-spin"
+                        />
                         {downloadProgress?.phase === "installing"
                           ? t("settings.ai.installing")
                           : downloadProgress?.percentage
@@ -726,19 +830,25 @@ export function AiSection() {
                       t("settings.ai.reinstallBtn")
                     )}
                   </Button>
-                </div>
+                </>
               ) : (
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs text-muted-foreground">{t("settings.ai.notInstalled")}</span>
+                <>
+                  <span className="text-xs text-muted-foreground mr-1">
+                    {t("settings.ai.notInstalled")}
+                  </span>
                   <Button
                     size="sm"
                     disabled={installing}
                     onClick={handleInstallOrUpdate}
-                    className="h-7 text-xs gap-1.5"
+                    className="h-7 cursor-pointer gap-1.5 px-2.5 text-xs"
                   >
                     {installing ? (
                       <>
-                        <HugeiconsIcon icon={Loading03Icon} size={12} className="animate-spin" />
+                        <HugeiconsIcon
+                          icon={Loading03Icon}
+                          size={12}
+                          className="animate-spin"
+                        />
                         {downloadProgress?.phase === "installing"
                           ? t("settings.ai.installing")
                           : downloadProgress?.percentage
@@ -752,21 +862,42 @@ export function AiSection() {
                       </>
                     )}
                   </Button>
-                </div>
+                </>
               )}
+              <button
+                type="button"
+                title={t("commandPalette.commands.openAntigravitySettings")}
+                aria-label={t("commandPalette.commands.openAntigravitySettings")}
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("terax:open-antigravity-settings"),
+                  )
+                }
+                className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <HugeiconsIcon
+                  icon={Settings01Icon}
+                  size={14}
+                  strokeWidth={1.75}
+                />
+              </button>
             </div>
-          </SettingRow>
+          </div>
 
           {installing && (
-            <div className="rounded-lg border border-border/70 bg-muted/30 p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-foreground flex items-center gap-1.5">
-                  <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin text-primary" />
+            <div className="space-y-2 py-2">
+              <div className="flex items-center justify-between text-[11.5px]">
+                <span className="flex items-center gap-1.5 font-medium text-foreground">
+                  <HugeiconsIcon
+                    icon={Loading03Icon}
+                    size={12}
+                    className="animate-spin text-muted-foreground"
+                  />
                   {downloadProgress?.phase === "installing"
                     ? t("settings.ai.installing")
                     : t("settings.ai.downloading")}
                 </span>
-                <span className="font-mono text-muted-foreground text-[11px]">
+                <span className="font-mono text-[11px] text-muted-foreground">
                   {downloadProgress?.total
                     ? `${(downloadProgress.downloaded / (1024 * 1024)).toFixed(1)} MB / ${(downloadProgress.total / (1024 * 1024)).toFixed(1)} MB (${Math.round(downloadProgress.percentage)}%)`
                     : downloadProgress?.downloaded
@@ -774,9 +905,9 @@ export function AiSection() {
                       : t("settings.ai.downloading")}
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+              <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
                 <div
-                  className="h-full bg-primary transition-all duration-150 ease-out"
+                  className="h-full bg-foreground transition-all duration-150 ease-out"
                   style={{
                     width: `${Math.min(100, Math.max(downloadProgress?.phase === "installing" ? 100 : 0, downloadProgress?.percentage ?? 0))}%`,
                   }}
@@ -785,74 +916,100 @@ export function AiSection() {
             </div>
           )}
 
-          {status?.executable_path && (
-            <SettingRow
-              title={t("settings.ai.dedicatedPath")}
-              description={t("settings.ai.dedicatedPathDesc")}
-            >
-              <span className="font-mono text-[10.5px] text-muted-foreground select-all break-all max-w-[280px] text-right">
-                {status.executable_path}
-              </span>
-            </SettingRow>
-          )}
-
-          {statusError && (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
-              <strong>Errore:</strong> {statusError}
-            </div>
-          )}
         </div>
-      </div>
 
-      {/* SEZIONE 2: SKILL GLOBALI DELL'IDE IN CARTELLE */}
-      <div>
-        <div className="flex items-center justify-between pb-2 mb-3 border-b border-border/40">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-              <img
-                src="/antigravity/antigravity.svg"
-                alt="Antigravity"
-                className="size-4 object-contain"
-              />
-              Skill Globali di TauCode
-            </h3>
-            <p className="text-[11.5px] text-muted-foreground mt-0.5">
-              Procedure e playbook organizzati in cartelle con master switch rapido (invisibili fuori dall'IDE).
+        {statusError && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <strong>{t("settings.ai.errorPrefix")}</strong> {statusError}
+          </div>
+        )}
+      </section>
+
+      {/* SEZIONI AFFIANCATE: SKILL A SINISTRA, SERVER MCP A DESTRA */}
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
+      {/* COLONNA SINISTRA: SKILL GLOBALI DELL'IDE */}
+      <section className="flex min-w-0 flex-col gap-3">
+        <div className="flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[14px] font-semibold tracking-tight text-foreground">
+                {t("settings.ai.globalSkillsTitle")}
+              </h2>
+              {!skillsLoading && skills.length > 0 && (
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {activeSkillsCount}/{skills.length}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+              {t("settings.ai.globalSkillsDesc")}
             </p>
           </div>
+        </div>
 
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex min-w-[180px] flex-1 items-center">
+            <HugeiconsIcon
+              icon={Search01Icon}
+              size={13}
+              strokeWidth={2}
+              className="pointer-events-none absolute left-2.5 text-muted-foreground"
+            />
+            <input
+              value={skillQuery}
+              onChange={(e) => setSkillQuery(e.target.value)}
+              placeholder={t("settings.ai.searchSkillsPlaceholder")}
+              className="h-8 w-full rounded-lg border border-border bg-card pr-7 pl-8 text-[12px] text-foreground shadow-xs placeholder:text-muted-foreground outline-none transition-colors focus:border-ring"
+            />
+            {skillQuery && (
+              <button
+                type="button"
+                onClick={() => setSkillQuery("")}
+                className="absolute right-2 cursor-pointer text-muted-foreground hover:text-foreground"
+              >
+                <HugeiconsIcon icon={Cancel01Icon} size={13} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={importingSkill}
-                  className="h-7 gap-1.5 text-xs px-2.5 shadow-xs"
+                  className="h-8 cursor-pointer gap-1.5 rounded-lg px-2.5 text-xs"
                 >
                   {importingSkill ? (
-                    <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin" />
+                    <HugeiconsIcon
+                      icon={Loading03Icon}
+                      size={13}
+                      className="animate-spin"
+                    />
                   ) : (
-                    <HugeiconsIcon icon={FolderUploadIcon} size={13} strokeWidth={2} />
+                    <HugeiconsIcon
+                      icon={FolderUploadIcon}
+                      size={13}
+                      strokeWidth={1.75}
+                    />
                   )}
-                  Carica Skill
-                  <HugeiconsIcon icon={ArrowDown01Icon} size={12} className="opacity-60 ml-0.5" />
+                  <span>{t("settings.ai.upload")}</span>
+                  <HugeiconsIcon
+                    icon={ArrowDown01Icon}
+                    size={12}
+                    className="opacity-60"
+                  />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem
-                  onClick={() => void handleImportFolder()}
-                  className="gap-2 text-xs cursor-pointer"
-                >
-                  <HugeiconsIcon icon={FolderUploadIcon} size={14} className="text-primary" />
-                  <span>Carica Cartella (anche grezza)</span>
+                <DropdownMenuItem onClick={() => void handleImportFolder()}>
+                  <HugeiconsIcon icon={FolderUploadIcon} size={14} />
+                  <span>{t("settings.ai.uploadFolderOption")}</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => void handleImportArchive()}
-                  className="gap-2 text-xs cursor-pointer"
-                >
-                  <HugeiconsIcon icon={FileUploadIcon} size={14} className="text-primary" />
-                  <span>Carica Archivio ZIP / .skill</span>
+                <DropdownMenuItem onClick={() => void handleImportArchive()}>
+                  <HugeiconsIcon icon={FileUploadIcon} size={14} />
+                  <span>{t("settings.ai.uploadArchiveOption")}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -861,440 +1018,596 @@ export function AiSection() {
               size="sm"
               variant="outline"
               onClick={() => setNewFolderDialogOpen(true)}
-              className="h-7 gap-1.5 text-xs px-2.5 shadow-xs"
+              className="h-8 cursor-pointer gap-1.5 rounded-lg px-2.5 text-xs"
             >
-              <HugeiconsIcon icon={Folder01Icon} size={13} strokeWidth={2} />
-              Nuova Cartella
+              <HugeiconsIcon
+                icon={Folder01Icon}
+                size={13}
+                strokeWidth={1.75}
+              />
+              <span>{t("settings.ai.folder")}</span>
             </Button>
 
             <Button
               size="sm"
               disabled={creatingSkill}
               onClick={() => void handleDirectCreateSkill()}
-              className="h-7 gap-1 text-xs px-2.5 shadow-sm"
+              className="h-8 cursor-pointer gap-1 rounded-lg px-2.5 text-xs"
             >
               {creatingSkill ? (
-                <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin" />
+                <HugeiconsIcon
+                  icon={Loading03Icon}
+                  size={13}
+                  className="animate-spin"
+                />
               ) : (
                 <HugeiconsIcon icon={Add01Icon} size={13} strokeWidth={2} />
               )}
-              Nuova Skill
+              <span>{t("settings.ai.newSkill")}</span>
             </Button>
           </div>
         </div>
 
         <div
           data-skill-drop-zone="true"
-          className={`relative rounded-xl transition-all duration-200 ${
-            isDraggingOver ? "ring-2 ring-primary/60 bg-primary/5 p-1" : ""
-          }`}
+          className={cn(
+            "relative rounded-lg transition-all duration-150",
+            isDraggingOver && "ring-2 ring-ring bg-accent/20 p-1",
+          )}
         >
           {isDraggingOver && (
-            <div className="absolute inset-0 z-50 flex items-center justify-center rounded-xl bg-background/85 backdrop-blur-xs border-2 border-dashed border-primary pointer-events-none min-h-[140px]">
-              <div className="flex items-center gap-2.5 text-xs font-semibold text-primary">
-                <HugeiconsIcon icon={FolderUploadIcon} size={18} className="animate-bounce" />
-                <span>Rilascia qui per importare la cartella o l'archivio</span>
+            <div className="pointer-events-none absolute inset-0 z-50 flex min-h-[120px] items-center justify-center rounded-lg border-2 border-dashed border-foreground/40 bg-background/85 backdrop-blur-xs">
+              <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                <HugeiconsIcon
+                  icon={FolderUploadIcon}
+                  size={16}
+                  className="animate-bounce"
+                />
+                <span>{t("settings.ai.dropHereHint")}</span>
               </div>
             </div>
           )}
 
           {skillsLoading ? (
-            <div className="flex items-center justify-center p-8 text-xs text-muted-foreground gap-2">
-              <HugeiconsIcon icon={Loading03Icon} size={16} className="animate-spin text-primary" />
-              Caricamento skill in corso...
+            <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-card p-8 text-xs text-muted-foreground">
+              <HugeiconsIcon
+                icon={Loading03Icon}
+                size={14}
+                className="animate-spin"
+              />
+              <span>{t("settings.ai.loadingSkills")}</span>
             </div>
           ) : skills.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center bg-card flex flex-col items-center justify-center gap-2">
-              <div className="flex size-10 items-center justify-center rounded-lg bg-muted border border-border">
-                <img
-                  src="/antigravity/antigravity.svg"
-                  alt="Antigravity"
-                  className="size-5 object-contain"
-                />
-              </div>
-              <h4 className="text-xs font-semibold text-foreground">Nessuna skill globale presente</h4>
-              <p className="text-[11px] text-muted-foreground max-w-[340px]">
-                Crea una nuova skill oppure carica una cartella o archivio ZIP scaricato online: l'IDE si occuperà di compilarla e registrarla automaticamente.
+            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-card p-8 text-center">
+              <img
+                src="/antigravity/antigravity.svg"
+                alt="Antigravity"
+                className="size-6 object-contain opacity-80"
+              />
+              <h4 className="text-xs font-semibold text-foreground">
+                {t("settings.ai.noSkillsTitle")}
+              </h4>
+              <p className="max-w-[340px] text-[11px] text-muted-foreground">
+                {t("settings.ai.noSkillsDesc")}
               </p>
-              <div className="flex items-center gap-2 mt-1">
+              <div className="mt-1 flex items-center gap-2">
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={creatingSkill}
                   onClick={() => void handleDirectCreateSkill()}
-                  className="h-7 text-xs gap-1"
+                  className="h-7 cursor-pointer gap-1 text-xs"
                 >
                   {creatingSkill ? (
-                    <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin" />
+                    <HugeiconsIcon
+                      icon={Loading03Icon}
+                      size={13}
+                      className="animate-spin"
+                    />
                   ) : (
                     <HugeiconsIcon icon={Add01Icon} size={13} />
                   )}
-                  Crea Nuova Skill
+                  {t("settings.ai.createNewSkill")}
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={importingSkill}
                   onClick={() => void handleImportFolder()}
-                  className="h-7 text-xs gap-1.5"
+                  className="h-7 cursor-pointer gap-1.5 text-xs"
                 >
                   <HugeiconsIcon icon={FolderUploadIcon} size={13} />
-                  Carica e Compila
+                  {t("settings.ai.uploadAndCompile")}
                 </Button>
               </div>
             </div>
+          ) : folders.length === 0 ? (
+            <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-xs text-muted-foreground">
+              {t("settings.ai.noSkillsMatch", { query: skillQuery })}
+            </div>
           ) : (
-          <div className="flex flex-col gap-3">
-            {folders.map((folder) => {
-              const folderSkills = groupedSkills[folder] || [];
-              const allEnabled = folderSkills.length > 0 && folderSkills.every((s) => s.enabled);
-              const someEnabled = folderSkills.some((s) => s.enabled);
-              const isExpanded = expandedFolders[folder] !== false; // Aperte di default
-              const isExt = folderSkills.some((s) => Boolean(s.extension_id || s.extension_name));
-              const isSystemFolder = folder === "Antigravity" || folder === "Built-in";
+            <div className="flex flex-col gap-2.5">
+              {folders.map((folder) => {
+                const folderSkills = groupedSkills[folder] || [];
+                const enabledCount = folderSkills.filter((s) => s.enabled).length;
+                const allEnabled =
+                  folderSkills.length > 0 && enabledCount === folderSkills.length;
+                const isExpanded =
+                  isFilteringSkills || Boolean(expandedFolders[folder]);
+                const isExt = folderSkills.some((s) =>
+                  Boolean(s.extension_id || s.extension_name),
+                );
+                const isSystemFolder =
+                  folder === "Antigravity" || folder === "Built-in";
 
-              return (
-                <div
-                  key={folder}
-                  data-skill-folder={folder}
-                  className="rounded-lg border border-border bg-muted/30 dark:bg-card overflow-hidden shadow-xs"
-                >
-                  {/* INTESTAZIONE CARTELLA CON MASTER SWITCH */}
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-muted border-b border-border">
+                return (
+                  <div
+                    key={folder}
+                    data-skill-folder={folder}
+                    className="overflow-hidden rounded-lg border border-border bg-card shadow-xs"
+                  >
+                    {/* INTESTAZIONE CARTELLA */}
                     <div
-                      onClick={() => toggleFolderExpand(folder)}
-                      className="flex items-center gap-2 cursor-pointer select-none flex-1 min-w-0"
-                    >
-                      <HugeiconsIcon
-                        icon={isExpanded ? ArrowDown01Icon : ArrowRight01Icon}
-                        size={14}
-                        className="text-muted-foreground/80 shrink-0"
-                      />
-                      <div className="flex size-6 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
-                        <HugeiconsIcon icon={isExt ? PackageIcon : Folder01Icon} size={14} strokeWidth={2} />
-                      </div>
-                      <span className="text-xs font-semibold text-foreground truncate">
-                        {folder}
-                      </span>
-                      <span className="text-xs text-muted-foreground shrink-0 font-normal">
-                        {folderSkills.length} {folderSkills.length === 1 ? "skill" : "skill"}
-                      </span>
-                    </div>
-
-                    {/* AZIONI E MASTER SWITCH */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {!isExt && !isSystemFolder && (
-                        <>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={importingSkill}
-                                className="h-6 px-1.5 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
-                                title={`Carica e compila skill in ${folder}`}
-                              >
-                                <HugeiconsIcon icon={FolderUploadIcon} size={12} />
-                                Carica
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52">
-                              <DropdownMenuItem
-                                onClick={() => void handleImportFolder(folder)}
-                                className="gap-2 text-xs cursor-pointer"
-                              >
-                                <HugeiconsIcon icon={FolderUploadIcon} size={13} className="text-primary" />
-                                <span>Carica Cartella in {folder}</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => void handleImportArchive(folder)}
-                                className="gap-2 text-xs cursor-pointer"
-                              >
-                                <HugeiconsIcon icon={FileUploadIcon} size={13} className="text-primary" />
-                                <span>Carica Archivio ZIP in {folder}</span>
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={creatingSkill}
-                            onClick={() => void handleDirectCreateSkill(folder)}
-                            className="h-6 px-1.5 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
-                            title={`Aggiungi skill a ${folder}`}
-                          >
-                            <HugeiconsIcon icon={Add01Icon} size={12} />
-                            Aggiungi
-                          </Button>
-
-                          {folder !== "Generali" && !isSystemFolder && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleOpenRenameFolder(folder)}
-                              className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
-                              title="Rinomina cartella"
-                            >
-                              <HugeiconsIcon icon={Edit02Icon} size={12} />
-                            </Button>
-                          )}
-                        </>
+                      className={cn(
+                        "flex items-center justify-between gap-3 bg-muted/35 px-3 py-2",
+                        isExpanded && "border-b border-border/60",
                       )}
-
-                      {/* MASTER SWITCH DELLA CARTELLA */}
-                      <div className={`flex items-center gap-2 ${!isExt && !isSystemFolder ? "pl-2 border-l border-border/60" : ""}`}>
-                        <span className="text-[10.5px] font-medium text-muted-foreground">
-                          {allEnabled ? "Tutte attive" : someEnabled ? "Parziali" : "Disattivate"}
-                        </span>
-                        <Switch
-                          checked={allEnabled}
-                          onCheckedChange={() => void handleToggleFolder(folder)}
-                          title={
-                            allEnabled
-                              ? `Disattiva tutte le skill in ${folder}`
-                              : `Attiva tutte le skill in ${folder}`
-                          }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleFolderExpand(folder)}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left select-none"
+                      >
+                        <HugeiconsIcon
+                          icon={isExpanded ? ArrowDown01Icon : ArrowRight01Icon}
+                          size={13}
+                          className="shrink-0 text-muted-foreground"
                         />
+                        <HugeiconsIcon
+                          icon={isExt ? PackageIcon : Folder01Icon}
+                          size={14}
+                          strokeWidth={1.75}
+                          className="shrink-0 text-muted-foreground"
+                        />
+                        <span className="truncate text-[12px] font-semibold text-foreground">
+                          {folder}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                          {enabledCount}/{folderSkills.length}
+                        </span>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        {!isExt && !isSystemFolder && (
+                          <>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button
+                                  type="button"
+                                  disabled={importingSkill}
+                                  className="flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                                  title={t("settings.ai.uploadToFolderTitle", { folder })}
+                                >
+                                  <HugeiconsIcon
+                                    icon={FolderUploadIcon}
+                                    size={12}
+                                  />
+                                  <span>{t("settings.ai.upload")}</span>
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-52">
+                                <DropdownMenuItem
+                                  onClick={() => void handleImportFolder(folder)}
+                                >
+                                  <HugeiconsIcon
+                                    icon={FolderUploadIcon}
+                                    size={13}
+                                  />
+                                  <span>{t("settings.ai.uploadFolderIn", { folder })}</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => void handleImportArchive(folder)}
+                                >
+                                  <HugeiconsIcon
+                                    icon={FileUploadIcon}
+                                    size={13}
+                                  />
+                                  <span>{t("settings.ai.uploadArchiveIn", { folder })}</span>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+
+                            <button
+                              type="button"
+                              disabled={creatingSkill}
+                              onClick={() => void handleDirectCreateSkill(folder)}
+                              className="flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                              title={t("settings.ai.addSkillToFolderTitle", { folder })}
+                            >
+                              <HugeiconsIcon icon={Add01Icon} size={12} />
+                              <span>{t("settings.ai.add")}</span>
+                            </button>
+
+                            {folder !== "Generali" && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenRenameFolder(folder)}
+                                className="flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                                title={t("settings.ai.renameFolderTitle")}
+                              >
+                                <HugeiconsIcon icon={Edit02Icon} size={12} />
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        <div
+                          className={cn(
+                            "flex items-center",
+                            !isExt &&
+                              !isSystemFolder &&
+                              "ml-1 border-l border-border/60 pl-2",
+                          )}
+                        >
+                          <Switch
+                            checked={allEnabled}
+                            onCheckedChange={() =>
+                              void handleToggleFolder(folder)
+                            }
+                            title={
+                              allEnabled
+                                ? t("settings.ai.disableAllInFolder", { folder })
+                                : t("settings.ai.enableAllInFolder", { folder })
+                            }
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* ELENCO DELLE SKILL DELLA CARTELLA */}
-                  {isExpanded && (
-                    <div className="p-2.5 flex flex-col gap-2 bg-muted/30 dark:bg-card/40">
-                      {folderSkills.map((skill) => {
-                        const isProtectedSkill = skill.is_default || isSystemFolder;
-                        return (
-                        <div
-                          key={skill.name}
-                          className={`flex items-start justify-between gap-4 rounded-lg border px-3 py-2.5 transition-colors shadow-xs hover:border-foreground/30 ${
-                            skill.enabled
-                              ? "border-border bg-white dark:bg-card"
-                              : "border-border bg-white/70 dark:bg-card/70 opacity-75"
-                          }`}
-                        >
-                          <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs font-semibold text-foreground">
-                                {skill.name}
-                              </span>
-                              {skill.is_default && (
-                                <span className="text-[11px] text-muted-foreground font-normal">
-                                  Sistema
-                                </span>
+                    {/* RIGHE SKILL SENZA DOPPI BORDI */}
+                    {isExpanded && (
+                      <div className="divide-y divide-border/50">
+                        {folderSkills.map((skill) => {
+                          const isProtectedSkill =
+                            skill.is_default || isSystemFolder;
+                          return (
+                            <div
+                              key={skill.name}
+                              className={cn(
+                                "flex items-center justify-between gap-4 px-3.5 py-2.5 transition-colors hover:bg-foreground/[0.025]",
+                                !skill.enabled && "opacity-60",
                               )}
-                              {!skill.enabled && (
-                                <span className="text-[11px] text-muted-foreground font-normal">
-                                  Disattivata
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
-                              {skill.description || "Nessuna descrizione specificata."}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                            <Switch
-                              checked={skill.enabled}
-                              onCheckedChange={() => void handleToggleSkill(skill)}
-                              title={skill.enabled ? "Disattiva skill" : "Attiva skill"}
-                            />
-
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleOpenSkillWorkspace(skill)}
-                              className="h-7 px-2.5 text-xs gap-1.5 text-foreground hover:bg-primary/10 hover:text-primary hover:border-primary/40 transition-colors shadow-2xs"
-                              title="Apri e modifica la skill come Workspace nell'editor con Antigravity"
                             >
-                              <HugeiconsIcon icon={SourceCodeIcon} size={13} strokeWidth={2} />
-                              <span>{isProtectedSkill ? "Esplora" : "Modifica"}</span>
-                            </Button>
+                              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="truncate font-mono text-[12px] font-medium text-foreground">
+                                    {skill.name}
+                                  </span>
+                                  {skill.is_default && (
+                                    <span className="shrink-0 text-[10.5px] text-muted-foreground/80">
+                                      {t("settings.ai.systemBadge")}
+                                    </span>
+                                  )}
+                                </div>
+                                <p
+                                  className="truncate text-[11px] text-muted-foreground"
+                                  title={
+                                    skill.description ||
+                                    t("settings.ai.noDescription")
+                                  }
+                                >
+                                  {skill.description ||
+                                    t("settings.ai.noDescription")}
+                                </p>
+                              </div>
 
-                            {!skill.extension_id && !isProtectedSkill && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setSkillToDelete(skill)}
-                                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                title="Elimina skill"
-                              >
-                                <HugeiconsIcon icon={Delete02Icon} size={13} />
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenSkillWorkspace(skill)}
+                                  className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border/70 bg-background/60 px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                                  title={t("settings.ai.openSkillWorkspaceTitle")}
+                                >
+                                  <HugeiconsIcon
+                                    icon={SourceCodeIcon}
+                                    size={12}
+                                    strokeWidth={1.75}
+                                  />
+                                  <span>
+                                    {isProtectedSkill
+                                      ? t("settings.ai.explore")
+                                      : t("settings.ai.edit")}
+                                  </span>
+                                </button>
+
+                                {!skill.extension_id && !isProtectedSkill && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSkillToDelete(skill)}
+                                    className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
+                                    title={t("settings.ai.deleteSkillTitle")}
+                                  >
+                                    <HugeiconsIcon
+                                      icon={Delete02Icon}
+                                      size={13}
+                                    />
+                                  </button>
+                                )}
+
+                                <div className="pl-1">
+                                  <Switch
+                                    checked={skill.enabled}
+                                    onCheckedChange={() =>
+                                      void handleToggleSkill(skill)
+                                    }
+                                    title={
+                                      skill.enabled
+                                        ? t("settings.ai.disableSkillTitle")
+                                        : t("settings.ai.enableSkillTitle")
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      </div>
+      </section>
 
-      {/* SEZIONE 3: SERVER MCP (MODEL CONTEXT PROTOCOL) */}
-      <div className="flex flex-col gap-3 pt-4 border-t border-border/40">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2">
-              <HugeiconsIcon icon={ServerStack03Icon} size={16} className="text-primary" />
-              Server MCP (Model Context Protocol)
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Protocollo standard di contesto e strumenti (tools) per Antigravity. I server installati tramite estensioni sono contrassegnati con il badge dedicato.
+      {/* COLONNA DESTRA: SERVER MCP (MODEL CONTEXT PROTOCOL) */}
+      <section className="flex min-w-0 flex-col gap-3">
+        <div className="flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[14px] font-semibold tracking-tight text-foreground">
+                {t("settings.ai.mcpSectionTitle")}
+              </h2>
+              {!mcpLoading && mcpServers.length > 0 && (
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {mcpServers.filter((s) => s.enabled).length}/
+                  {mcpServers.length}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+              {t("settings.ai.mcpSectionDesc")}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void loadMcpServers()}
-              disabled={mcpLoading}
-              className="h-7 px-2.5 text-xs gap-1.5"
-            >
-              <HugeiconsIcon
-                icon={Refresh01Icon}
-                size={13}
-                className={mcpLoading ? "animate-spin" : ""}
-              />
-              Ricarica
-            </Button>
-          </div>
         </div>
 
-        {/* LISTA SERVER MCP DIVISA IN CARTELLE */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <HugeiconsIcon
+              icon={Search01Icon}
+              size={13}
+              strokeWidth={2}
+              className="pointer-events-none absolute left-2.5 text-muted-foreground"
+            />
+            <input
+              value={mcpQuery}
+              onChange={(e) => setMcpQuery(e.target.value)}
+              placeholder={t("settings.ai.searchMcpPlaceholder")}
+              className="h-8 w-full rounded-lg border border-border bg-card pr-7 pl-8 text-[12px] text-foreground shadow-xs placeholder:text-muted-foreground outline-none transition-colors focus:border-ring"
+            />
+            {mcpQuery && (
+              <button
+                type="button"
+                onClick={() => setMcpQuery("")}
+                className="absolute right-2 cursor-pointer text-muted-foreground hover:text-foreground"
+              >
+                <HugeiconsIcon icon={Cancel01Icon} size={13} />
+              </button>
+            )}
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadMcpServers()}
+            disabled={mcpLoading}
+            className="h-8 shrink-0 cursor-pointer gap-1.5 rounded-lg px-2.5 text-xs"
+          >
+            <HugeiconsIcon
+              icon={Refresh01Icon}
+              size={12}
+              className={mcpLoading ? "animate-spin" : ""}
+            />
+            <span>{t("settings.ai.reload")}</span>
+          </Button>
+        </div>
+
         {mcpLoading ? (
-          <div className="flex items-center justify-center p-8 text-xs text-muted-foreground gap-2">
-            <HugeiconsIcon icon={Loading03Icon} size={14} className="animate-spin text-primary" />
-            Caricamento server MCP in corso...
+          <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-card p-8 text-xs text-muted-foreground">
+            <HugeiconsIcon
+              icon={Loading03Icon}
+              size={14}
+              className="animate-spin"
+            />
+            <span>{t("settings.ai.loadingMcp")}</span>
           </div>
         ) : mcpServers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-8 rounded-lg border border-dashed border-border bg-card text-center">
-            <div className="flex size-10 items-center justify-center rounded-lg bg-muted border border-border mb-2">
-              <HugeiconsIcon icon={ServerStack03Icon} size={20} className="text-muted-foreground" />
-            </div>
-            <p className="text-xs font-medium text-foreground">Nessun server MCP configurato</p>
-            <p className="text-[11px] text-muted-foreground mt-1 max-w-sm">
-              I server MCP configurati in ~/.gemini/config/mcp_config.json o forniti dalle estensioni installate appariranno automaticamente qui.
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card p-8 text-center">
+            <HugeiconsIcon
+              icon={ServerStack03Icon}
+              size={20}
+              className="mb-2 text-muted-foreground"
+            />
+            <p className="text-xs font-medium text-foreground">
+              {t("settings.ai.noMcpTitle")}
+            </p>
+            <p className="mt-1 max-w-sm text-[11px] text-muted-foreground">
+              {t("settings.ai.noMcpDesc")}
             </p>
           </div>
+        ) : mcpFolders.length === 0 ? (
+          <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-xs text-muted-foreground">
+            {t("settings.ai.noMcpMatch", { query: mcpQuery })}
+          </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5">
             {mcpFolders.map((folder) => {
               const folderServers = groupedMcp[folder] || [];
-              const allEnabled = folderServers.length > 0 && folderServers.every((s) => s.enabled);
-              const someEnabled = folderServers.some((s) => s.enabled);
-              const isExpanded = expandedMcpFolders[folder] !== false; // Aperte di default
-              const isExt = folderServers.some((s) => Boolean(s.is_extension_provided || s.extension_id || s.extension_name));
+              const enabledCount = folderServers.filter((s) => s.enabled).length;
+              const allEnabled =
+                folderServers.length > 0 &&
+                enabledCount === folderServers.length;
+              const isExpanded =
+                isFilteringMcp || Boolean(expandedMcpFolders[folder]);
+              const isExt = folderServers.some(
+                (s) =>
+                  s.source === "extension" ||
+                  Boolean(
+                    s.is_extension_provided ||
+                      s.extension_id ||
+                      s.extension_name,
+                  ),
+              );
+              const isWorkspace = folderServers.some(
+                (s) => s.source === "workspace",
+              );
+              const isPlugin = folderServers.some(
+                (s) => s.source === "antigravity-plugin",
+              );
 
               return (
                 <div
                   key={folder}
-                  className="rounded-lg border border-border bg-muted/30 dark:bg-card overflow-hidden shadow-xs"
+                  className="overflow-hidden rounded-lg border border-border bg-card shadow-xs"
                 >
-                  {/* INTESTAZIONE CARTELLA MCP */}
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-muted border-b border-border">
-                    <div
+                  <div
+                    className={cn(
+                      "flex items-center justify-between gap-3 bg-muted/35 px-3 py-2",
+                      isExpanded && "border-b border-border/60",
+                    )}
+                  >
+                    <button
+                      type="button"
                       onClick={() => toggleMcpFolderExpand(folder)}
-                      className="flex items-center gap-2 cursor-pointer select-none flex-1 min-w-0"
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left select-none"
                     >
                       <HugeiconsIcon
                         icon={isExpanded ? ArrowDown01Icon : ArrowRight01Icon}
-                        size={14}
-                        className="text-muted-foreground/80 shrink-0"
+                        size={13}
+                        className="shrink-0 text-muted-foreground"
                       />
-                      <div className="flex size-6 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
-                        <HugeiconsIcon
-                          icon={isExt ? PackageIcon : ServerStack03Icon}
-                          size={14}
-                          strokeWidth={2}
-                        />
-                      </div>
-                      <span className="text-xs font-semibold text-foreground truncate">
+                      <HugeiconsIcon
+                        icon={
+                          isExt || isPlugin
+                            ? PackageIcon
+                            : isWorkspace
+                              ? Folder01Icon
+                              : ServerStack03Icon
+                        }
+                        size={14}
+                        strokeWidth={1.75}
+                        className="shrink-0 text-muted-foreground"
+                      />
+                      <span className="truncate text-[12px] font-semibold text-foreground">
                         {folder}
                       </span>
-                      <span className="text-xs text-muted-foreground shrink-0 font-normal">
-                        {folderServers.length} {folderServers.length === 1 ? "server" : "server"}
+                      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                        {enabledCount}/{folderServers.length}
                       </span>
-                    </div>
+                    </button>
 
-                    {/* MASTER SWITCH DELLA CARTELLA MCP */}
-                    <div className="flex items-center gap-2 pl-2 shrink-0">
-                      <span className="text-[10.5px] font-medium text-muted-foreground">
-                        {allEnabled ? "Tutti attivi" : someEnabled ? "Parziali" : "Disattivati"}
-                      </span>
+                    <div className="flex shrink-0 items-center">
                       <Switch
                         checked={allEnabled}
-                        onCheckedChange={() => void handleToggleMcpFolder(folder)}
+                        onCheckedChange={() =>
+                          void handleToggleMcpFolder(folder)
+                        }
                         title={
                           allEnabled
-                            ? `Disattiva tutti i server in ${folder}`
-                            : `Attiva tutti i server in ${folder}`
+                            ? t("settings.ai.disableAllServersIn", { folder })
+                            : t("settings.ai.enableAllServersIn", { folder })
                         }
                       />
                     </div>
                   </div>
 
-                  {/* ELENCO DEI SERVER MCP DELLA CARTELLA */}
                   {isExpanded && (
-                    <div className="p-2.5 flex flex-col gap-2 bg-muted/30 dark:bg-card/40">
+                    <div className="divide-y divide-border/50">
                       {folderServers.map((server) => (
                         <div
-                          key={server.name}
-                          className={`flex items-start justify-between gap-4 rounded-lg border px-3 py-2.5 transition-colors shadow-xs hover:border-foreground/30 ${
-                            server.enabled
-                              ? "border-border bg-white dark:bg-card"
-                              : "border-border bg-white/70 dark:bg-card/70 opacity-75"
-                          }`}
+                          key={`${server.source}::${server.source_path}::${server.name}`}
+                          className={cn(
+                            "flex items-center justify-between gap-4 px-3.5 py-2.5 transition-colors hover:bg-foreground/[0.025]",
+                            !server.enabled && "opacity-60",
+                          )}
                         >
-                          <div className="flex flex-col gap-1 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs font-semibold text-foreground">
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate font-mono text-[12px] font-medium text-foreground">
                                 {server.name}
                               </span>
-                              <span className="text-[11px] font-mono text-muted-foreground uppercase">
+                              <span className="shrink-0 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-muted-foreground">
                                 {server.transport}
                               </span>
-                              {!server.enabled && (
-                                <span className="text-[11px] text-muted-foreground font-normal">
-                                  Disattivato
-                                </span>
-                              )}
                             </div>
 
-                            <div className="font-mono text-[11px] text-muted-foreground bg-muted px-2 py-1 rounded border border-border truncate">
-                              {server.transport === "sse" ? (
-                                server.url || "Nessun URL SSE specificato"
-                              ) : (
-                                `${server.command} ${server.args.join(" ")}`
-                              )}
+                            <div className="truncate font-mono text-[11px] text-muted-foreground">
+                              {server.transport === "sse" ||
+                              server.transport === "http"
+                                ? server.url || t("settings.ai.noUrlSpecified")
+                                : `${server.command} ${server.args.join(" ")}`}
                             </div>
+
+                            {server.source_path && (
+                              <span
+                                className="truncate font-mono text-[10px] text-muted-foreground/70"
+                                title={
+                                  server.source_paths?.join("\n") ||
+                                  server.source_path
+                                }
+                              >
+                                {server.source_path.replace(
+                                  /^.*?([\\/]\.gemini[\\/])/,
+                                  "~$1",
+                                )}
+                                {server.source_paths &&
+                                server.source_paths.length > 1
+                                  ? ` (+${server.source_paths.length - 1})`
+                                  : ""}
+                              </span>
+                            )}
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                            <Switch
-                              checked={server.enabled}
-                              onCheckedChange={() => void handleToggleMcpServer(server)}
-                              title={server.enabled ? "Disattiva server MCP" : "Attiva server MCP"}
-                            />
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {!server.is_extension_provided &&
+                              server.source !== "antigravity-plugin" && (
+                                <button
+                                  type="button"
+                                  onClick={() => setServerToDelete(server)}
+                                  className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
+                                  title={t("settings.ai.deleteMcpTitle")}
+                                >
+                                  <HugeiconsIcon
+                                    icon={Delete02Icon}
+                                    size={13}
+                                  />
+                                </button>
+                              )}
 
-                            {!server.is_extension_provided && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setServerToDelete(server)}
-                                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                                title="Elimina server MCP"
-                              >
-                                <HugeiconsIcon icon={Delete02Icon} size={13} />
-                              </Button>
-                            )}
+                            <div className="pl-1">
+                              <Switch
+                                checked={server.enabled}
+                                onCheckedChange={() =>
+                                  void handleToggleMcpServer(server)
+                                }
+                                title={
+                                  server.enabled
+                                    ? t("settings.ai.disableMcpTitle")
+                                    : t("settings.ai.enableMcpTitle")
+                                }
+                              />
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -1305,30 +1618,35 @@ export function AiSection() {
             })}
           </div>
         )}
+      </section>
       </div>
 
       {/* DIALOG NUOVA CARTELLA */}
       <Dialog open={newFolderDialogOpen} onOpenChange={setNewFolderDialogOpen}>
         <DialogContent className="max-w-[420px] p-5 select-text">
-          <DialogHeader className="pb-2 border-b border-border/40">
-            <DialogTitle className="text-sm font-semibold flex items-center gap-2">
-              <HugeiconsIcon icon={Folder01Icon} size={16} className="text-primary" />
-              Nuova Cartella Skill
+          <DialogHeader className="border-b border-border/40 pb-2">
+            <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
+              <HugeiconsIcon
+                icon={Folder01Icon}
+                size={16}
+                className="text-primary"
+              />
+              {t("settings.ai.newFolderDialogTitle")}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Crea un gruppo per raccogliere skill correlate (es. Frontend, Workflow, Git).
+              {t("settings.ai.newFolderDialogDesc")}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="py-3 flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 py-3">
             <label className="text-xs font-medium text-foreground">
-              Nome Cartella <span className="text-destructive">*</span>
+              {t("settings.ai.folderNameLabel")} <span className="text-destructive">*</span>
             </label>
             <Input
               value={createFolderName}
               onChange={(e) => setCreateFolderName(e.target.value)}
-              placeholder="es. Workflow, Backend, Testing..."
-              className="text-xs h-8"
+              placeholder={t("settings.ai.folderNamePlaceholder")}
+              className="h-8 text-xs"
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleConfirmNewFolder();
@@ -1336,22 +1654,22 @@ export function AiSection() {
             />
           </div>
 
-          <DialogFooter className="pt-2 border-t border-border/40 gap-2">
+          <DialogFooter className="gap-2 border-t border-border/40 pt-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setNewFolderDialogOpen(false)}
               className="h-8 text-xs"
             >
-              Annulla
+              {t("settings.ai.cancel")}
             </Button>
             <Button
               size="sm"
               onClick={handleConfirmNewFolder}
               disabled={!createFolderName.trim()}
-              className="h-8 text-xs gap-1.5"
+              className="h-8 gap-1.5 text-xs"
             >
-              Crea Cartella
+              {t("settings.ai.createFolder")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1360,24 +1678,28 @@ export function AiSection() {
       {/* DIALOG RINOMINA CARTELLA */}
       <Dialog open={renameDialogOpen} onOpenChange={setRenameDialogOpen}>
         <DialogContent className="max-w-[420px] p-5 select-text">
-          <DialogHeader className="pb-2 border-b border-border/40">
-            <DialogTitle className="text-sm font-semibold flex items-center gap-2">
-              <HugeiconsIcon icon={Edit02Icon} size={16} className="text-primary" />
-              Rinomina Cartella
+          <DialogHeader className="border-b border-border/40 pb-2">
+            <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
+              <HugeiconsIcon
+                icon={Edit02Icon}
+                size={16}
+                className="text-primary"
+              />
+              {t("settings.ai.renameFolderDialogTitle")}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Tutte le skill contenute in "{folderToRename}" verranno aggiornate con il nuovo nome.
+              {t("settings.ai.renameFolderDialogDesc", { folder: folderToRename })}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="py-3 flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 py-3">
             <label className="text-xs font-medium text-foreground">
-              Nuovo Nome <span className="text-destructive">*</span>
+              {t("settings.ai.newNameLabel")} <span className="text-destructive">*</span>
             </label>
             <Input
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
-              className="text-xs h-8"
+              className="h-8 text-xs"
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === "Enter") void handleRenameFolder();
@@ -1385,7 +1707,7 @@ export function AiSection() {
             />
           </div>
 
-          <DialogFooter className="pt-2 border-t border-border/40 gap-2">
+          <DialogFooter className="gap-2 border-t border-border/40 pt-2">
             <Button
               variant="outline"
               size="sm"
@@ -1393,69 +1715,83 @@ export function AiSection() {
               disabled={renamingFolder}
               className="h-8 text-xs"
             >
-              Annulla
+              {t("settings.ai.cancel")}
             </Button>
             <Button
               size="sm"
               onClick={() => void handleRenameFolder()}
               disabled={renamingFolder || !newFolderName.trim()}
-              className="h-8 text-xs gap-1.5"
+              className="h-8 gap-1.5 text-xs"
             >
-              {renamingFolder && <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin" />}
-              Salva
+              {renamingFolder && (
+                <HugeiconsIcon
+                  icon={Loading03Icon}
+                  size={13}
+                  className="animate-spin"
+                />
+              )}
+              {t("settings.ai.save")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-
       {/* ALERT DIALOG ELIMINAZIONE SKILL */}
-      <AlertDialog open={Boolean(skillToDelete)} onOpenChange={(open) => !open && setSkillToDelete(null)}>
+      <AlertDialog
+        open={Boolean(skillToDelete)}
+        onOpenChange={(open) => !open && setSkillToDelete(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-sm font-semibold">
-              Eliminare la skill "{skillToDelete?.name}"?
+              {t("settings.ai.deleteSkillDialogTitle", { name: skillToDelete?.name ?? "" })}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs text-muted-foreground">
-              Questa azione cancellerà definitivamente la cartella e il file SKILL.md della skill dai dati locali di TauCode. L'azione non è reversibile.
+              {t("settings.ai.deleteSkillDialogDesc")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
             <AlertDialogCancel disabled={deleting} className="h-8 text-xs">
-              Annulla
+              {t("settings.ai.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={deleting}
               onClick={handleDeleteConfirm}
-              className="h-8 text-xs bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="h-8 bg-destructive text-xs text-destructive-foreground hover:bg-destructive/90"
             >
-              {deleting ? "Eliminazione..." : "Elimina definitivamente"}
+              {deleting ? t("settings.ai.deleting") : t("settings.ai.deletePermanently")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       {/* ALERT DIALOG ELIMINAZIONE SERVER MCP */}
-      <AlertDialog open={Boolean(serverToDelete)} onOpenChange={(open) => !open && setServerToDelete(null)}>
+      <AlertDialog
+        open={Boolean(serverToDelete)}
+        onOpenChange={(open) => !open && setServerToDelete(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-sm font-semibold">
-              Rimuovere il server MCP "{serverToDelete?.name}"?
+              {t("settings.ai.deleteMcpDialogTitle", { name: serverToDelete?.name ?? "" })}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs text-muted-foreground">
-              Questa azione rimuoverà la configurazione del server da ~/.gemini/config/mcp_config.json. L'azione non è reversibile.
+              {t("settings.ai.deleteMcpDialogDesc")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
-            <AlertDialogCancel disabled={deletingServer} className="h-8 text-xs">
-              Annulla
+            <AlertDialogCancel
+              disabled={deletingServer}
+              className="h-8 text-xs"
+            >
+              {t("settings.ai.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={deletingServer}
               onClick={handleDeleteMcpServerConfirm}
-              className="h-8 text-xs bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="h-8 bg-destructive text-xs text-destructive-foreground hover:bg-destructive/90"
             >
-              {deletingServer ? "Rimozione..." : "Rimuovi server"}
+              {deletingServer ? t("settings.ai.removing") : t("settings.ai.removeServer")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

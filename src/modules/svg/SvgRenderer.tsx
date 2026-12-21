@@ -130,6 +130,48 @@ export function SvgRenderer({ content }: Props) {
     }
   }, [content]);
 
+  const computeFitScale = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return 1;
+
+    const cw = container.clientWidth;
+    const ch = container.clientHeight;
+    if (cw <= 0 || ch <= 0) return 1;
+
+    let sw = dimensions?.width ?? 0;
+    let sh = dimensions?.height ?? 0;
+    if ((sw <= 0 || sh <= 0) && svgWrapperRef.current) {
+      const svgEl = svgWrapperRef.current.querySelector("svg");
+      if (svgEl) {
+        const rect = svgEl.getBoundingClientRect();
+        const currentScale = panzoomInstanceRef.current?.getScale() || 1;
+        sw = rect.width / currentScale;
+        sh = rect.height / currentScale;
+      }
+    }
+    if (sw <= 0 || sh <= 0) return 1;
+
+    const padding = 64;
+    const availW = Math.max(64, cw - padding);
+    const availH = Math.max(64, ch - padding);
+    const fit = Math.min(availW / sw, availH / sh, 1);
+    return Math.max(0.05, Math.min(40, fit));
+  }, [dimensions]);
+
+  const fitToViewport = useCallback(
+    (animate = false) => {
+      const pz = panzoomInstanceRef.current;
+      if (!pz) return;
+      const targetScale = computeFitScale();
+      pz.reset({ animate: false });
+      if (targetScale !== 1) {
+        pz.zoom(targetScale, { animate });
+      }
+      setScale(targetScale);
+    },
+    [computeFitScale],
+  );
+
   // Initialize Panzoom
   useEffect(() => {
     const target = panzoomRef.current;
@@ -167,6 +209,21 @@ export function SvgRenderer({ content }: Props) {
     };
   }, []);
 
+  // Auto-fit large SVGs to viewport on open / content change / first layout
+  useEffect(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        fitToViewport(false);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [content, fitToViewport]);
+
   const handleZoomIn = useCallback(() => {
     panzoomInstanceRef.current?.zoomIn();
   }, []);
@@ -176,7 +233,11 @@ export function SvgRenderer({ content }: Props) {
   }, []);
 
   const handleReset = useCallback(() => {
-    panzoomInstanceRef.current?.reset();
+    fitToViewport(true);
+  }, [fitToViewport]);
+
+  const handleActualSize = useCallback(() => {
+    panzoomInstanceRef.current?.reset({ animate: true });
     setScale(1);
   }, []);
 
@@ -255,7 +316,7 @@ export function SvgRenderer({ content }: Props) {
 
         <button
           type="button"
-          onClick={handleReset}
+          onClick={handleActualSize}
           title="Reset Zoom to 100%"
           className="min-w-[42px] px-1 text-center font-mono text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
         >

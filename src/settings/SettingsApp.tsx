@@ -1,7 +1,7 @@
 // Copyright 2026 Crynta
 // Modified in 2026 by christianvanin
 
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs as TabsPrimitive } from "radix-ui";
 import type { SettingsTab as AppSettingsTab } from "@/modules/tabs/lib/useTabs";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import {
@@ -228,22 +228,20 @@ export function SettingsApp({ tab }: { tab?: AppSettingsTab }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background text-foreground select-none">
-      <header
-        className={`flex h-11 shrink-0 items-center border-b border-border bg-card px-3`}
-      >
-        <Tabs
+      <header className="flex h-10 shrink-0 items-stretch bg-card">
+        <TabsPrimitive.Root
           value={active}
           onValueChange={(v) => setActive(v)}
           orientation="horizontal"
-          className="flex-1 items-center"
+          className="h-full w-full flex-1"
           data-tauri-drag-region
         >
-          <TabsList className="mx-auto h-7 bg-muted px-2 overflow-x-auto max-w-full border border-border/60">
+          <TabsPrimitive.List className="flex h-full w-full items-stretch overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {allTabs.map((t) => (
-              <TabsTrigger
+              <TabsPrimitive.Trigger
                 key={t.id}
                 value={t.id}
-                className="h-6 gap-1.5 px-2.5 text-[11.5px]"
+                className="inline-flex h-full min-w-fit flex-1 items-center justify-center gap-1.5 whitespace-nowrap border-r border-border/60 bg-clip-padding px-4 text-[12px] font-medium text-muted-foreground shadow-[inset_0_-1px_0_var(--border)] outline-none transition-colors last:border-r-0 hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_-2px_0_var(--foreground)] data-[state=inactive]:hover:bg-foreground/[0.04]"
               >
                 {t.imgSrc ? (
                   <img
@@ -252,17 +250,23 @@ export function SettingsApp({ tab }: { tab?: AppSettingsTab }) {
                     className="size-3.5 shrink-0 object-contain"
                   />
                 ) : t.icon ? (
-                  <HugeiconsIcon icon={t.icon} size={12} strokeWidth={1.75} />
+                  <HugeiconsIcon icon={t.icon} size={13} strokeWidth={1.75} />
                 ) : null}
                 <span>{t.label}</span>
-              </TabsTrigger>
+              </TabsPrimitive.Trigger>
             ))}
-          </TabsList>
-        </Tabs>
+          </TabsPrimitive.List>
+        </TabsPrimitive.Root>
       </header>
 
       <main className="min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-7 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="mx-auto w-full max-w-160">
+        <div
+          className={
+            active === "ai"
+              ? "mx-auto w-full max-w-6xl"
+              : "mx-auto w-full max-w-160"
+          }
+        >
           <Suspense fallback={<SectionSkeleton />}>
             {ActiveSection && <ActiveSection />}
           </Suspense>

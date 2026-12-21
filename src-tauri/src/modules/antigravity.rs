@@ -2161,6 +2161,8 @@ pub const DEFAULT_GEMINI_SKILLS: &[&str] = &[
     "swarm_narrator",
     "swarm_pane",
     "ui-plugin-navigation",
+    "document_deliverables",
+    "theme",
 ];
 
 pub fn is_default_gemini_skill(name: &str) -> bool {
@@ -2323,7 +2325,7 @@ pub fn list_antigravity_skills(app: AppHandle) -> Result<Vec<SkillInfo>, String>
     let mut skills = Vec::new();
     let mut seen_keys = std::collections::HashSet::new();
 
-    let scan_dir = |dir_path: &std::path::Path, skills_vec: &mut Vec<SkillInfo>, seen: &mut std::collections::HashSet<String>| {
+    let scan_dir = |dir_path: &std::path::Path, is_agy_builtin_root: bool, skills_vec: &mut Vec<SkillInfo>, seen: &mut std::collections::HashSet<String>| {
         if let Ok(entries) = std::fs::read_dir(dir_path) {
             for entry in entries.flatten() {
                 let path = entry.path();
@@ -2332,8 +2334,30 @@ pub fn list_antigravity_skills(app: AppHandle) -> Result<Vec<SkillInfo>, String>
                     let folder_clean = folder_name.trim().to_lowercase();
                     let folder_norm = folder_clean.replace(' ', "-").replace('_', "-");
 
+                    let (ext_id, ext_name) = {
+                        let tag_file = path.join(".taucode_extension");
+                        if tag_file.exists() {
+                            if let Ok(tag_raw) = std::fs::read_to_string(tag_file) {
+                                if let Ok(tag_json) = serde_json::from_str::<serde_json::Value>(&tag_raw) {
+                                    (
+                                        tag_json.get("extension_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                                        tag_json.get("extension_name").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                                    )
+                                } else { (None, None) }
+                            } else { (None, None) }
+                        } else { (None, None) }
+                    };
+
+                    // Qualsiasi skill presente SOLO in ~/.gemini/antigravity/builtin/skills (non in ~/.gemini/config/skills,
+                    // non built-in di TauCode e non di un'estensione) è una skill nativa di Antigravity (rilevamento dinamico).
+                    let exists_in_user_global = global_dir
+                        .as_ref()
+                        .map(|g| g.join(&folder_name).exists())
+                        .unwrap_or(false);
+                    let is_dynamic_agy_builtin = is_agy_builtin_root && ext_id.is_none() && !exists_in_user_global;
+
                     let is_builtin = crate::modules::builtin_skills::is_taucode_builtin_skill(&folder_name);
-                    if !is_builtin && !is_default_gemini_skill(&folder_name)
+                    if !is_builtin && !is_dynamic_agy_builtin && !is_default_gemini_skill(&folder_name)
                         && (deleted_skills.contains(&folder_clean) || deleted_skills.contains(&folder_norm))
                     {
                         let _ = std::fs::remove_dir_all(&path);
@@ -2359,7 +2383,10 @@ pub fn list_antigravity_skills(app: AppHandle) -> Result<Vec<SkillInfo>, String>
                     let is_builtin = crate::modules::builtin_skills::is_taucode_builtin_skill(&folder_name)
                         || crate::modules::builtin_skills::is_taucode_builtin_skill(&name);
                     let is_antigravity_default = !is_builtin
-                        && (is_default_gemini_skill(&folder_name) || is_default_gemini_skill(&name));
+                        && ext_id.is_none()
+                        && (is_dynamic_agy_builtin
+                            || is_default_gemini_skill(&folder_name)
+                            || is_default_gemini_skill(&name));
                     let is_default = is_builtin || is_antigravity_default;
 
                     if !is_default && (deleted_skills.contains(&name_clean) || deleted_skills.contains(&name_norm)) {
@@ -2378,20 +2405,6 @@ pub fn list_antigravity_skills(app: AppHandle) -> Result<Vec<SkillInfo>, String>
                         folder = "Antigravity".to_string();
                     }
 
-                    let (ext_id, ext_name) = {
-                        let tag_file = path.join(".taucode_extension");
-                        if tag_file.exists() {
-                            if let Ok(tag_raw) = std::fs::read_to_string(tag_file) {
-                                if let Ok(tag_json) = serde_json::from_str::<serde_json::Value>(&tag_raw) {
-                                    (
-                                        tag_json.get("extension_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                                        tag_json.get("extension_name").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                                    )
-                                } else { (None, None) }
-                            } else { (None, None) }
-                        } else { (None, None) }
-                    };
-
                     skills_vec.push(SkillInfo {
                         name,
                         description,
@@ -2409,10 +2422,10 @@ pub fn list_antigravity_skills(app: AppHandle) -> Result<Vec<SkillInfo>, String>
         }
     };
 
-    scan_dir(&skills_dir, &mut skills, &mut seen_keys);
+    scan_dir(&skills_dir, true, &mut skills, &mut seen_keys);
     if let Some(ref g_dir) = global_dir {
         if g_dir.exists() {
-            scan_dir(g_dir, &mut skills, &mut seen_keys);
+            scan_dir(g_dir, false, &mut skills, &mut seen_keys);
         }
     }
 
@@ -2643,7 +2656,22 @@ pub fn delete_antigravity_skill(app: AppHandle, name: String, dir: Option<String
         .and_then(|n| n.to_str())
         .unwrap_or("");
 
-    let is_protected = crate::modules::builtin_skills::is_taucode_builtin_skill(&name)
+    let is_dynamic_agy_builtin = dir
+        .as_deref()
+        .map(|d| {
+            let norm = d.replace('\\', "/").to_lowercase();
+            let in_builtin = norm.contains("/.gemini/antigravity/builtin/skills/");
+            let has_ext_tag = std::path::Path::new(d).join(".taucode_extension").exists();
+            let in_user_global = !dir_folder_name.is_empty()
+                && get_global_antigravity_skills_dir()
+                    .map(|g| g.join(dir_folder_name).exists())
+                    .unwrap_or(false);
+            in_builtin && !has_ext_tag && !in_user_global
+        })
+        .unwrap_or(false);
+
+    let is_protected = is_dynamic_agy_builtin
+        || crate::modules::builtin_skills::is_taucode_builtin_skill(&name)
         || is_default_gemini_skill(&name)
         || (!dir_folder_name.is_empty()
             && (crate::modules::builtin_skills::is_taucode_builtin_skill(dir_folder_name)
@@ -2715,6 +2743,7 @@ pub fn scaffold_antigravity_skill_project(
     description: Option<String>,
 ) -> Result<SkillProjectInfo, String> {
     let skills_dir = get_antigravity_skills_dir(&app)?;
+    let global_dir = get_global_antigravity_skills_dir();
     let input_trimmed = name.trim().to_lowercase().replace(' ', "-");
     let clean_name = if input_trimmed.is_empty()
         || input_trimmed == "untitled"
@@ -2723,7 +2752,11 @@ pub fn scaffold_antigravity_skill_project(
         let mut i = 1;
         loop {
             let candidate = format!("untitled-skill-{}", i);
-            if !skills_dir.join(&candidate).exists() {
+            let exists_global = global_dir
+                .as_ref()
+                .map(|g| g.join(&candidate).exists())
+                .unwrap_or(false);
+            if !skills_dir.join(&candidate).exists() && !exists_global {
                 break candidate;
             }
             i += 1;
@@ -2821,6 +2854,16 @@ pub fn scaffold_antigravity_skill_project(
         });
         if let Ok(json_str) = serde_json::to_string_pretty(&json_content) {
             let _ = std::fs::write(&skill_json_file, json_str);
+        }
+    }
+
+    // Mirror immediato nella directory globale ~/.gemini/config/skills per le skill custom,
+    // coerente con save_antigravity_skill e import_antigravity_skills: evita che
+    // list_antigravity_skills la classifichi dinamicamente come skill nativa di sistema ("Antigravity").
+    if !is_default {
+        if let Some(ref g_dir) = global_dir {
+            let global_target = g_dir.join(&clean_name);
+            let _ = copy_dir_filtered(&skill_dir, &global_target);
         }
     }
 

@@ -30,6 +30,8 @@ export const DEFAULT_GEMINI_SKILLS = [
   "swarm_narrator",
   "swarm_pane",
   "ui-plugin-navigation",
+  "document_deliverables",
+  "theme",
 ] as const;
 
 export interface SkillInfo {
@@ -51,11 +53,16 @@ export interface McpServerInfo {
   args: string[];
   env?: Record<string, string>;
   url?: string;
-  transport: "stdio" | "sse";
+  transport: "stdio" | "sse" | "http";
   enabled: boolean;
   extension_id?: string;
   extension_name?: string;
   is_extension_provided: boolean;
+  source: "extension" | "antigravity-global" | "antigravity-plugin" | "workspace";
+  source_label: string;
+  source_path: string;
+  source_paths: string[];
+  plugin_name?: string | null;
 }
 
 export interface SkillProjectInfo {

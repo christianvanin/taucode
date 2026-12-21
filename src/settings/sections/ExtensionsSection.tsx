@@ -356,7 +356,7 @@ export function ExtensionsSection() {
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">
-              {awesomeExtensions.length} estensioni disponibili nel registro Awesome
+              {t("settings.extensions.awesomeAvailableCount", { count: awesomeExtensions.length })}
             </span>
             <Button
               variant="outline"
@@ -366,7 +366,7 @@ export function ExtensionsSection() {
               className="h-7 px-2.5 text-xs gap-1.5 cursor-pointer"
             >
               <HugeiconsIcon icon={RefreshIcon} size={13} className={awesomeLoading ? "animate-spin" : ""} />
-              <span>Aggiorna</span>
+              <span>{t("settings.extensions.awesomeRefresh")}</span>
             </Button>
           </div>
 
@@ -374,7 +374,7 @@ export function ExtensionsSection() {
             <div className="p-3 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive text-xs flex items-center justify-between gap-3">
               <span className="break-all">{awesomeError}</span>
               <Button variant="ghost" size="sm" onClick={() => void fetchAwesomeExtensions(true)} className="h-6 text-xs shrink-0">
-                Riprova
+                {t("settings.extensions.retry")}
               </Button>
             </div>
           )}
@@ -382,12 +382,12 @@ export function ExtensionsSection() {
           {awesomeLoading && awesomeExtensions.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-14 gap-3 text-muted-foreground">
               <Spinner className="size-6" />
-              <span className="text-xs">Scaricamento lista Awesome da GitHub...</span>
+              <span className="text-xs">{t("settings.extensions.awesomeLoading")}</span>
             </div>
           ) : filteredAwesome.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-14 rounded-lg border border-border bg-card text-center p-6">
               <p className="text-xs text-muted-foreground">
-                Nessuna estensione trovata nel registro Awesome.
+                {t("settings.extensions.awesomeEmpty")}
               </p>
             </div>
           ) : (
@@ -481,11 +481,15 @@ export function ExtensionsSection() {
                           ) : (
                             <HugeiconsIcon icon={Download01Icon} size={13} />
                           )}
-                          <span>{isInstallingThis ? "Aggiorno..." : `Aggiorna v${updateInfo.latestVersion}`}</span>
+                          <span>
+                            {isInstallingThis
+                              ? t("settings.extensions.awesomeUpdating")
+                              : t("settings.extensions.awesomeUpdateTo", { version: updateInfo.latestVersion })}
+                          </span>
                         </Button>
                       ) : isInstalled ? (
                         <span className="inline-flex items-center h-7 px-2.5 rounded-md text-xs font-medium bg-muted text-foreground border border-border">
-                          Installata
+                          {t("settings.extensions.awesomeInstalledBadge")}
                         </span>
                       ) : (
                         <Button
@@ -499,7 +503,11 @@ export function ExtensionsSection() {
                           ) : (
                             <HugeiconsIcon icon={Download01Icon} size={13} />
                           )}
-                          <span>{isInstallingThis ? "Installo..." : "Installa"}</span>
+                          <span>
+                            {isInstallingThis
+                              ? t("settings.extensions.awesomeInstalling")
+                              : t("settings.extensions.awesomeInstall")}
+                          </span>
                         </Button>
                       )}
                     </div>

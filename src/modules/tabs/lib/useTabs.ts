@@ -125,6 +125,14 @@ export type SettingsTab = TabBase & {
   activeSettingsTab?: SettingsTabId;
 };
 
+export type CommandPaletteTab = TabBase & {
+  id: number;
+  kind: "command-palette";
+  title: string;
+  initialMode?: "commands" | "content";
+  focusTick?: number;
+};
+
 export type AntigravityTab = TabBase & {
   id: number;
   kind: "antigravity";
@@ -153,6 +161,7 @@ export type Tab =
   | GitHistoryTab
   | GitCommitFileDiffTab
   | SettingsTab
+  | CommandPaletteTab
   | AntigravityTab
   | ExtensionTab;
 
@@ -597,6 +606,50 @@ export function useTabs(_initial?: Partial<TerminalTab>) {
           spaceId: activeSpaceIdRef.current,
           title: "Settings",
           activeSettingsTab: settingsTabId,
+        },
+      ];
+      tabsRef.current = nextTabs;
+      setTabs(nextTabs);
+      setActiveId(id);
+      return id;
+    },
+    [],
+  );
+
+  const openCommandPaletteTab = useCallback(
+    (mode: "commands" | "content" = "commands", title = "Command Palette") => {
+      const curr = tabsRef.current;
+      const existing = curr.find(
+        (t) =>
+          t.kind === "command-palette" &&
+          t.spaceId === activeSpaceIdRef.current,
+      );
+      if (existing) {
+        const nextTabs = curr.map((t) =>
+          t.id === existing.id && t.kind === "command-palette"
+            ? {
+                ...t,
+                title,
+                initialMode: mode,
+                focusTick: (t.focusTick ?? 0) + 1,
+              }
+            : t,
+        );
+        tabsRef.current = nextTabs;
+        setTabs(nextTabs);
+        setActiveId(existing.id);
+        return existing.id;
+      }
+      const id = nextIdRef.current++;
+      const nextTabs: Tab[] = [
+        ...curr,
+        {
+          id,
+          kind: "command-palette",
+          spaceId: activeSpaceIdRef.current,
+          title,
+          initialMode: mode,
+          focusTick: 1,
         },
       ];
       tabsRef.current = nextTabs;
@@ -1307,6 +1360,7 @@ export function useTabs(_initial?: Partial<TerminalTab>) {
     openFileTab,
     pinTab,
     openSettingsTab,
+    openCommandPaletteTab,
     openAntigravityTab,
     openAntigravitySettingsTab,
     newPreviewTab,

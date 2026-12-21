@@ -21,7 +21,7 @@ import {
   useAntigravityStore,
   MIN_ANTIGRAVITY_PANEL_WIDTH,
 } from "@/modules/antigravity";
-import { CommandPalette, createCommandItems } from "@/modules/command-palette";
+import { createCommandItems } from "@/modules/command-palette";
 import { ExtensionOverlayHost } from "@/modules/extensions/components/ExtensionOverlayHost";
 import { useTranslation } from "@/modules/i18n";
 import {
@@ -130,6 +130,7 @@ export default function App() {
     openFileTab,
     pinTab,
     openSettingsTab,
+    openCommandPaletteTab,
     openAntigravityTab,
     openAntigravitySettingsTab,
     newPreviewTab,
@@ -175,15 +176,18 @@ export default function App() {
   }, [closeAntigravitySidePanel, openAntigravityTab]);
 
   useEffect(() => {
-    let timer: any = null;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     void (async () => {
       await usePreferencesStore.getState().init();
+      if (cancelled) return;
       const autoUpdate = usePreferencesStore.getState().autoUpdateOnLaunch;
       if (autoUpdate) {
         timer = setTimeout(async () => {
           try {
             const { check } = await import("@tauri-apps/plugin-updater");
             const update = await check();
+            if (cancelled) return;
             if (update?.available) {
               toast.info(`Nuova versione TauCode disponibile: v${update.version}`, {
                 description: "Apri le impostazioni per scaricarla e aggiornare.",
@@ -201,6 +205,7 @@ export default function App() {
       }
     })();
     return () => {
+      cancelled = true;
       if (timer) clearTimeout(timer);
     };
   }, [openSettingsTab]);
@@ -210,9 +215,23 @@ export default function App() {
       const detail = (e as CustomEvent).detail;
       void openSettingsTab(detail);
     };
+    const handleOpenAntigravitySettings = (e: Event) => {
+      const detail = (e as CustomEvent<string | undefined>).detail;
+      void openAntigravitySettingsTab(detail);
+    };
     window.addEventListener("terax:open-settings", handleOpenSettings);
-    return () => window.removeEventListener("terax:open-settings", handleOpenSettings);
-  }, [openSettingsTab]);
+    window.addEventListener(
+      "terax:open-antigravity-settings",
+      handleOpenAntigravitySettings,
+    );
+    return () => {
+      window.removeEventListener("terax:open-settings", handleOpenSettings);
+      window.removeEventListener(
+        "terax:open-antigravity-settings",
+        handleOpenAntigravitySettings,
+      );
+    };
+  }, [openSettingsTab, openAntigravitySettingsTab]);
 
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -222,6 +241,10 @@ export default function App() {
     return t && t.kind === "terminal" ? t : null;
   }, [tabs, activeId]);
   const activeLeafId = activeTerminalTab?.activeLeafId ?? null;
+  const lastTerminalTabIdRef = useRef<number | null>(null);
+  if (activeTerminalTab) {
+    lastTerminalTabIdRef.current = activeTerminalTab.id;
+  }
 
   const searchAddons = useRef<Map<number, SearchAddon>>(new Map());
   const [activeSearchAddon, setActiveSearchAddon] =
@@ -472,21 +495,17 @@ export default function App() {
     };
   }, [applyMinimalPanelLayout]);
 
+  const { t } = useTranslation();
+
   const [newEditorOpen, setNewEditorOpen] = useState(false);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [paletteInitialMode, setPaletteInitialMode] = useState<
-    "commands" | "content"
-  >("commands");
   const openCommandPalette = useCallback(
     (mode: "commands" | "content" = "commands") => {
-      setPaletteInitialMode(mode);
-      setCommandPaletteOpen(true);
+      openCommandPaletteTab(mode, t("commandPalette.title"));
     },
-    [],
+    [openCommandPaletteTab, t],
   );
 
   const activeTab = tabs.find((t) => t.id === activeId);
-  const isTerminalTab = activeTab?.kind === "terminal";
 
   useEditorFileSync({ tabs, tabsRef, editorRefs });
 
@@ -2171,8 +2190,6 @@ listen<{
     void executeTauCodeAction("run");
   }, [executeTauCodeAction]);
 
-  const { t } = useTranslation();
-
   const commandPaletteItems = useMemo(
     () =>
       createCommandItems({
@@ -2196,7 +2213,7 @@ listen<{
         focusExplorerSearch: () => explorerRef.current?.focusSearch(),
         toggleSidebar,
         openSettings: () => void openSettingsTab(),
-        openKeyboardShortcuts: () => setCommandPaletteOpen(true),
+        openKeyboardShortcuts: () => openCommandPalette("commands"),
         spaces: useSpaces.getState().spaces,
         activeSpaceId,
         openSpacesOverview: () => setSwitcherOpen(true),
@@ -2224,22 +2241,32 @@ listen<{
       splitActivePaneInActiveTab,
       toggleSidebar,
       openSettingsTab,
+      openCommandPalette,
       activeSpaceId,
       handleNewSpace,
       t,
     ],
   );
 
-  const insertHistoryCommand = useMemo(
-    () =>
-      isTerminalTab && activeLeafId !== null
-        ? (cmd: string) => {
-            writeToSession(activeLeafId, cmd);
-            terminalRefs.current.get(activeLeafId)?.focus();
-          }
-        : null,
-    [isTerminalTab, activeLeafId],
-  );
+  const insertHistoryCommand = useMemo(() => {
+    const targetTerminal =
+      activeTerminalTab ??
+      spaceTabs.find(
+        (tab) =>
+          tab.kind === "terminal" && tab.id === lastTerminalTabIdRef.current,
+      ) ??
+      spaceTabs.find((tab) => tab.kind === "terminal") ??
+      null;
+    if (!targetTerminal || targetTerminal.kind !== "terminal") return null;
+    const leafId = targetTerminal.activeLeafId;
+    return (cmd: string) => {
+      setActiveId(targetTerminal.id);
+      writeToSession(leafId, cmd);
+      window.setTimeout(() => {
+        terminalRefs.current.get(leafId)?.focus();
+      }, 0);
+    };
+  }, [activeTerminalTab, spaceTabs, setActiveId]);
 
   return (
     <ThemeProvider>
@@ -2389,7 +2416,10 @@ listen<{
                       onNewTerminal={openNewTab}
                       onOpenExtensions={() => void openSettingsTab("extensions")}
                       onOpenSettings={() => void openSettingsTab("general")}
-                      onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+                      onOpenCommandPalette={() => openCommandPalette("commands")}
+                      commandPaletteItems={commandPaletteItems}
+                      onOpenContentHit={openContentHit}
+                      insertHistoryCommand={insertHistoryCommand}
                     />
                   </div>
                 </div>
@@ -2471,16 +2501,6 @@ listen<{
           {switcherState && (
             <TabSwitcherHud tabs={spaceTabs} state={switcherState} />
           )}
-
-          <CommandPalette
-            open={commandPaletteOpen}
-            onOpenChange={setCommandPaletteOpen}
-            initialMode={paletteInitialMode}
-            commandItems={commandPaletteItems}
-            workspaceRoot={explorerRoot}
-            onOpenContentHit={openContentHit}
-            insertCommand={insertHistoryCommand}
-          />
 
           <NewEditorDialog
             open={newEditorOpen}

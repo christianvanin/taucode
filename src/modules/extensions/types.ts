@@ -144,7 +144,6 @@ export interface AwesomeExtensionEntry {
   name: string;
   description?: string;
   author?: string;
-  version?: string;
   repoUrl: string;
   homepage?: string;
   icon?: string;

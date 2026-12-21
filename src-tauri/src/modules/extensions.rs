@@ -264,6 +264,11 @@ pub struct McpServerInfo {
     pub extension_id: Option<String>,
     pub extension_name: Option<String>,
     pub is_extension_provided: bool,
+    pub source: String,
+    pub source_label: String,
+    pub source_path: String,
+    pub source_paths: Vec<String>,
+    pub plugin_name: Option<String>,
 }
 
 /// Cartella globale delle estensioni TauCode: ~/.taucode/extensions/
@@ -515,6 +520,17 @@ pub fn sync_extensions_ai_assets_silent() -> Result<(), String> {
                     }
                     if let Some(url) = &mcp_def.url {
                         s_val["url"] = serde_json::Value::String(url.clone());
+                    }
+
+                    // Preserva l'eventuale stato "disabled" impostato dall'utente
+                    if let Some(existing_disabled) = servers
+                        .get(server_name)
+                        .and_then(|v| v.get("disabled"))
+                        .and_then(|v| v.as_bool())
+                    {
+                        if existing_disabled {
+                            s_val["disabled"] = serde_json::json!(true);
+                        }
                     }
 
                     servers.insert(server_name.clone(), s_val);
@@ -916,100 +932,321 @@ pub async fn fetch_github_repo_meta(repo_urls: Vec<String>) -> Result<HashMap<St
     Ok(result)
 }
 
-#[tauri::command]
-pub async fn list_mcp_servers() -> Result<Vec<McpServerInfo>, String> {
-    run_blocking(|| {
-        let mut result = Vec::new();
+#[derive(Debug, Clone)]
+struct McpConfigSource {
+    path: PathBuf,
+    source: String,
+    source_label: String,
+    plugin_name: Option<String>,
+}
 
-        if let Some(config_path) = get_global_antigravity_mcp_config_path() {
-            if config_path.exists() {
-                if let Ok(raw) = std::fs::read_to_string(&config_path) {
-                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                        if let Some(servers) = val.get("mcpServers").and_then(|v| v.as_object()) {
-                            for (name, s) in servers {
-                                let command = s.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-                                let args: Vec<String> = s.get("args")
-                                    .and_then(|v| v.as_array())
-                                    .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
-                                    .unwrap_or_default();
+fn discover_mcp_config_sources(home: Option<&Path>, workspace_root: Option<&Path>) -> Vec<McpConfigSource> {
+    let mut sources = Vec::new();
+    let mut seen_paths = std::collections::HashSet::new();
 
-                                let env = s.get("env").and_then(|v| v.as_object()).map(|obj| {
-                                    obj.iter().filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string()))).collect()
-                                });
+    let mut push_unique = |path: PathBuf, source: &str, source_label: String, plugin_name: Option<String>| {
+        let key = path.to_string_lossy().to_lowercase();
+        if seen_paths.insert(key) {
+            sources.push(McpConfigSource {
+                path,
+                source: source.to_string(),
+                source_label,
+                plugin_name,
+            });
+        }
+    };
 
-                                let url = s.get("url").and_then(|v| v.as_str()).map(|s| s.to_string());
-                                let transport = if url.is_some() { "sse".to_string() } else { "stdio".to_string() };
-                                let is_disabled = s.get("disabled").and_then(|v| v.as_bool()).unwrap_or(false);
+    if let Some(home_dir) = home {
+        let gemini = home_dir.join(".gemini");
+        // 1. Global Antigravity configs (modern + legacy/app paths)
+        for rel in [
+            ["config", "mcp_config.json"],
+            ["antigravity", "mcp_config.json"],
+            ["antigravity-ide", "mcp_config.json"],
+        ] {
+            let p = gemini.join(rel[0]).join(rel[1]);
+            push_unique(p, "antigravity-global", "Antigravity (Globali)".to_string(), None);
+        }
 
-                                let ext_id = s.get("_taucode_extension_id").and_then(|v| v.as_str()).map(|s| s.to_string());
-                                let ext_name = s.get("_taucode_extension_name").and_then(|v| v.as_str()).map(|s| s.to_string());
-                                let is_ext = ext_id.is_some();
-
-                                result.push(McpServerInfo {
-                                    name: name.clone(),
-                                    command,
-                                    args,
-                                    env,
-                                    url,
-                                    transport,
-                                    enabled: !is_disabled,
-                                    extension_id: ext_id,
-                                    extension_name: ext_name,
-                                    is_extension_provided: is_ext,
-                                });
+        // 2. Antigravity plugins
+        for plugin_root in [
+            gemini.join("config").join("plugins"),
+            gemini.join("antigravity").join("plugins"),
+        ] {
+            if plugin_root.exists() && plugin_root.is_dir() {
+                if let Ok(entries) = std::fs::read_dir(&plugin_root) {
+                    for entry in entries.flatten() {
+                        let dir = entry.path();
+                        if dir.is_dir() {
+                            let cfg = dir.join("mcp_config.json");
+                            if cfg.exists() {
+                                let pname = dir
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().to_string())
+                                    .unwrap_or_else(|| "plugin".to_string());
+                                push_unique(
+                                    cfg,
+                                    "antigravity-plugin",
+                                    format!("Plugin: {}", pname),
+                                    Some(pname),
+                                );
                             }
                         }
                     }
                 }
             }
         }
+    }
 
-        result.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-        Ok(result)
+    // 3. Workspace-level MCP configs
+    if let Some(ws) = workspace_root {
+        for folder in [".agents", ".agent", "_agents", "_agent"] {
+            let cfg = ws.join(folder).join("mcp_config.json");
+            if cfg.exists() {
+                push_unique(cfg, "workspace", "Workspace".to_string(), None);
+            }
+        }
+    }
+
+    sources
+}
+
+fn collect_mcp_servers_from_sources(sources: &[McpConfigSource]) -> Vec<McpServerInfo> {
+    let mut result: Vec<McpServerInfo> = Vec::new();
+    let mut index_by_key: HashMap<String, usize> = HashMap::new();
+
+    for src in sources {
+        if !src.path.exists() {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&src.path) else {
+            continue;
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            continue;
+        };
+        let Some(servers) = val.get("mcpServers").and_then(|v| v.as_object()) else {
+            continue;
+        };
+
+        let path_str = src.path.to_string_lossy().to_string();
+
+        for (name, s) in servers {
+            let command = s.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let args: Vec<String> = s
+                .get("args")
+                .and_then(|v| v.as_array())
+                .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|st| st.to_string())).collect())
+                .unwrap_or_default();
+
+            let env = s.get("env").and_then(|v| v.as_object()).map(|obj| {
+                obj.iter()
+                    .filter_map(|(k, v)| v.as_str().map(|st| (k.clone(), st.to_string())))
+                    .collect()
+            });
+
+            let url = s
+                .get("url")
+                .or_else(|| s.get("serverUrl"))
+                .or_else(|| s.get("httpUrl"))
+                .and_then(|v| v.as_str())
+                .map(|st| st.to_string());
+
+            let transport = if let Some(ref u) = url {
+                if u.to_lowercase().contains("/sse") {
+                    "sse".to_string()
+                } else {
+                    "http".to_string()
+                }
+            } else {
+                "stdio".to_string()
+            };
+
+            let is_disabled = s.get("disabled").and_then(|v| v.as_bool()).unwrap_or(false);
+            let ext_id = s.get("_taucode_extension_id").and_then(|v| v.as_str()).map(|st| st.to_string());
+            let ext_name = s.get("_taucode_extension_name").and_then(|v| v.as_str()).map(|st| st.to_string());
+            let is_ext = ext_id.is_some();
+
+            let eff_source = if is_ext {
+                "extension".to_string()
+            } else {
+                src.source.clone()
+            };
+            let eff_label = if is_ext {
+                ext_name
+                    .clone()
+                    .or_else(|| ext_id.clone())
+                    .unwrap_or_else(|| "Estensione TauCode".to_string())
+            } else {
+                src.source_label.clone()
+            };
+
+            // Deduplica i server globali/estensione con lo stesso nome presenti in più mcp_config.json globali
+            let scope_key = if eff_source == "antigravity-global" || eff_source == "extension" {
+                format!("global::{}", name.to_lowercase())
+            } else {
+                format!("{}::{}::{}", eff_source, src.source_label.to_lowercase(), name.to_lowercase())
+            };
+
+            if let Some(&idx) = index_by_key.get(&scope_key) {
+                let existing = &mut result[idx];
+                if !existing.source_paths.iter().any(|p| p.eq_ignore_ascii_case(&path_str)) {
+                    existing.source_paths.push(path_str.clone());
+                }
+                // Se una delle copie globali è attiva, il server è ancora attivo in Antigravity
+                if !is_disabled {
+                    existing.enabled = true;
+                }
+                if !existing.is_extension_provided && is_ext {
+                    existing.is_extension_provided = true;
+                    existing.extension_id = ext_id;
+                    existing.extension_name = ext_name;
+                    existing.source = "extension".to_string();
+                    existing.source_label = eff_label;
+                }
+                continue;
+            }
+
+            let idx = result.len();
+            index_by_key.insert(scope_key, idx);
+            result.push(McpServerInfo {
+                name: name.clone(),
+                command,
+                args,
+                env,
+                url,
+                transport,
+                enabled: !is_disabled,
+                extension_id: ext_id,
+                extension_name: ext_name,
+                is_extension_provided: is_ext,
+                source: eff_source,
+                source_label: eff_label,
+                source_path: path_str.clone(),
+                source_paths: vec![path_str.clone()],
+                plugin_name: src.plugin_name.clone(),
+            });
+        }
+    }
+
+    result.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    result
+}
+
+fn resolve_target_mcp_paths(source_path: Option<String>, source_paths: Option<Vec<String>>) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    if let Some(list) = source_paths {
+        for p in list {
+            let trimmed = p.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_lowercase()) {
+                paths.push(PathBuf::from(trimmed));
+            }
+        }
+    }
+    if let Some(p) = source_path {
+        let trimmed = p.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_lowercase()) {
+            paths.push(PathBuf::from(trimmed));
+        }
+    }
+    if paths.is_empty() {
+        if let Some(default_path) = get_global_antigravity_mcp_config_path() {
+            paths.push(default_path);
+        }
+    }
+    paths
+}
+
+fn toggle_mcp_server_in_paths(name: &str, enabled: bool, paths: &[PathBuf]) -> Result<(), String> {
+    let mut updated_any = false;
+    for config_path in paths {
+        if !config_path.exists() {
+            continue;
+        }
+        let raw = std::fs::read_to_string(config_path)
+            .map_err(|e| format!("Errore lettura {}: {}", config_path.display(), e))?;
+        let mut val: serde_json::Value = serde_json::from_str(&raw)
+            .map_err(|e| format!("JSON non valido in {}: {}", config_path.display(), e))?;
+
+        if let Some(servers) = val.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+            if let Some(s) = servers.get_mut(name) {
+                s["disabled"] = serde_json::json!(!enabled);
+                let out = serde_json::to_string_pretty(&val)
+                    .map_err(|e| format!("Errore serializzazione JSON: {}", e))?;
+                std::fs::write(config_path, out)
+                    .map_err(|e| format!("Errore scrittura {}: {}", config_path.display(), e))?;
+                updated_any = true;
+            }
+        }
+    }
+    if !updated_any && !paths.is_empty() {
+        return Err(format!("Server MCP '{}' non trovato nei file di configurazione", name));
+    }
+    Ok(())
+}
+
+fn delete_mcp_server_in_paths(name: &str, paths: &[PathBuf]) -> Result<(), String> {
+    for config_path in paths {
+        if !config_path.exists() {
+            continue;
+        }
+        let raw = std::fs::read_to_string(config_path)
+            .map_err(|e| format!("Errore lettura {}: {}", config_path.display(), e))?;
+        let mut val: serde_json::Value = serde_json::from_str(&raw)
+            .map_err(|e| format!("JSON non valido in {}: {}", config_path.display(), e))?;
+
+        if let Some(servers) = val.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+            if servers.remove(name).is_some() {
+                let out = serde_json::to_string_pretty(&val)
+                    .map_err(|e| format!("Errore serializzazione JSON: {}", e))?;
+                std::fs::write(config_path, out)
+                    .map_err(|e| format!("Errore scrittura {}: {}", config_path.display(), e))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_mcp_servers(workspace_root: Option<String>) -> Result<Vec<McpServerInfo>, String> {
+    run_blocking(move || {
+        let home = dirs::home_dir();
+        let ws = workspace_root
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from);
+        let sources = discover_mcp_config_sources(home.as_deref(), ws.as_deref());
+        Ok(collect_mcp_servers_from_sources(&sources))
     })
     .await
 }
 
 #[tauri::command]
-pub async fn toggle_mcp_server(name: String, enabled: bool) -> Result<(), String> {
+pub async fn toggle_mcp_server(
+    name: String,
+    enabled: bool,
+    source_path: Option<String>,
+    source_paths: Option<Vec<String>>,
+) -> Result<(), String> {
     run_blocking(move || {
-        if let Some(config_path) = get_global_antigravity_mcp_config_path() {
-            if config_path.exists() {
-                let mut val: serde_json::Value = std::fs::read_to_string(&config_path)
-                    .ok()
-                    .and_then(|raw| serde_json::from_str(&raw).ok())
-                    .unwrap_or_else(|| serde_json::json!({ "mcpServers": {} }));
-
-                if let Some(servers) = val.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
-                    if let Some(s) = servers.get_mut(&name) {
-                        s["disabled"] = serde_json::json!(!enabled);
-                        let _ = std::fs::write(&config_path, serde_json::to_string_pretty(&val).unwrap_or_default());
-                    }
-                }
-            }
-        }
-        Ok(())
+        let paths = resolve_target_mcp_paths(source_path, source_paths);
+        toggle_mcp_server_in_paths(&name, enabled, &paths)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn delete_mcp_server(name: String) -> Result<(), String> {
+pub async fn delete_mcp_server(
+    name: String,
+    source_path: Option<String>,
+    source_paths: Option<Vec<String>>,
+) -> Result<(), String> {
     run_blocking(move || {
-        if let Some(config_path) = get_global_antigravity_mcp_config_path() {
-            if config_path.exists() {
-                let mut val: serde_json::Value = std::fs::read_to_string(&config_path)
-                    .ok()
-                    .and_then(|raw| serde_json::from_str(&raw).ok())
-                    .unwrap_or_else(|| serde_json::json!({ "mcpServers": {} }));
-
-                if let Some(servers) = val.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
-                    servers.remove(&name);
-                    let _ = std::fs::write(&config_path, serde_json::to_string_pretty(&val).unwrap_or_default());
-                }
-            }
-        }
-        Ok(())
+        let paths = resolve_target_mcp_paths(source_path, source_paths);
+        delete_mcp_server_in_paths(&name, &paths)
     })
     .await
 }
@@ -1138,6 +1375,116 @@ mod tests {
             item.title_i18n.as_ref().and_then(|m| m.get("it")).map(String::as_str),
             Some("Converti...")
         );
+    }
+
+    #[test]
+    fn test_multisource_mcp_discovery_and_toggle() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let home = tmp.path().join("home");
+        let ws = tmp.path().join("workspace");
+
+        // 1. ~/.gemini/config/mcp_config.json (extension + duplicated global server)
+        let cfg_global = home.join(".gemini").join("config").join("mcp_config.json");
+        std::fs::create_dir_all(cfg_global.parent().unwrap()).unwrap();
+        std::fs::write(
+            &cfg_global,
+            r#"{
+                "mcpServers": {
+                    "bbmodel-mcp-server": {
+                        "_taucode_extension_id": "taucode.blockbench",
+                        "_taucode_extension_name": "Blockbench 3D Studio",
+                        "command": "node",
+                        "args": ["server.cjs"]
+                    },
+                    "godot-mcp": {
+                        "command": "npx",
+                        "args": ["-y", "godot-mcp"],
+                        "env": { "GODOT_PATH": "/usr/bin/godot" }
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+
+        // 2. ~/.gemini/antigravity/mcp_config.json (duplicate godot-mcp + remote HTTP server)
+        let cfg_agy = home.join(".gemini").join("antigravity").join("mcp_config.json");
+        std::fs::create_dir_all(cfg_agy.parent().unwrap()).unwrap();
+        std::fs::write(
+            &cfg_agy,
+            r#"{
+                "mcpServers": {
+                    "godot-mcp": {
+                        "command": "npx",
+                        "args": ["-y", "godot-mcp"]
+                    },
+                    "remote-figma": {
+                        "serverUrl": "https://mcp.figma.com/mcp"
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+
+        // 3. Plugin MCP config
+        let cfg_plugin = home
+            .join(".gemini")
+            .join("config")
+            .join("plugins")
+            .join("my-plugin")
+            .join("mcp_config.json");
+        std::fs::create_dir_all(cfg_plugin.parent().unwrap()).unwrap();
+        std::fs::write(
+            &cfg_plugin,
+            r#"{ "mcpServers": { "plugin-tool": { "command": "python", "args": ["tool.py"] } } }"#,
+        )
+        .unwrap();
+
+        // 4. Workspace MCP config
+        let cfg_ws = ws.join(".agents").join("mcp_config.json");
+        std::fs::create_dir_all(cfg_ws.parent().unwrap()).unwrap();
+        std::fs::write(
+            &cfg_ws,
+            r#"{ "mcpServers": { "ws-db": { "command": "sqlite-mcp", "args": ["dev.db"] } } }"#,
+        )
+        .unwrap();
+
+        let sources = discover_mcp_config_sources(Some(&home), Some(&ws));
+        let servers = collect_mcp_servers_from_sources(&sources);
+
+        assert_eq!(servers.len(), 5);
+
+        let godot = servers.iter().find(|s| s.name == "godot-mcp").unwrap();
+        assert_eq!(godot.source, "antigravity-global");
+        assert_eq!(godot.source_paths.len(), 2);
+        assert!(godot.enabled);
+
+        let figma = servers.iter().find(|s| s.name == "remote-figma").unwrap();
+        assert_eq!(figma.transport, "http");
+        assert_eq!(figma.url.as_deref(), Some("https://mcp.figma.com/mcp"));
+
+        let plugin_s = servers.iter().find(|s| s.name == "plugin-tool").unwrap();
+        assert_eq!(plugin_s.source, "antigravity-plugin");
+        assert_eq!(plugin_s.plugin_name.as_deref(), Some("my-plugin"));
+
+        let ws_s = servers.iter().find(|s| s.name == "ws-db").unwrap();
+        assert_eq!(ws_s.source, "workspace");
+
+        // Toggle godot-mcp OFF across both global config files
+        let paths: Vec<PathBuf> = godot.source_paths.iter().map(PathBuf::from).collect();
+        toggle_mcp_server_in_paths("godot-mcp", false, &paths).unwrap();
+
+        let servers_after = collect_mcp_servers_from_sources(&sources);
+        let godot_after = servers_after.iter().find(|s| s.name == "godot-mcp").unwrap();
+        assert!(!godot_after.enabled);
+        assert_eq!(
+            godot_after.env.as_ref().and_then(|e| e.get("GODOT_PATH")).map(String::as_str),
+            Some("/usr/bin/godot")
+        );
+
+        // Toggle godot-mcp back ON
+        toggle_mcp_server_in_paths("godot-mcp", true, &paths).unwrap();
+        let servers_re = collect_mcp_servers_from_sources(&sources);
+        assert!(servers_re.iter().find(|s| s.name == "godot-mcp").unwrap().enabled);
     }
 }
 

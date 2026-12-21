@@ -3,10 +3,11 @@
 
 import { type ComponentProps, lazy, Suspense } from "react";
 import { cn } from "@/lib/utils";
+import { CommandPalette, type PaletteItem } from "@/modules/command-palette";
 import { EditorStack, GitDiffStack } from "@/modules/editor";
 import type { GitHistoryStack as GitHistoryStackType } from "@/modules/git-history";
 import type { PreviewStack as PreviewStackType } from "@/modules/preview";
-import { type Tab, type SettingsTab } from "@/modules/tabs";
+import { type CommandPaletteTab, type Tab, type SettingsTab } from "@/modules/tabs";
 import type { WorkspaceEnv } from "@/modules/workspace";
 import { TerminalStack } from "@/modules/terminal";
 import { WelcomeTab } from "./WelcomeTab";
@@ -72,6 +73,9 @@ type Props = {
   onOpenExtensions?: () => void;
   onOpenSettings?: () => void;
   onOpenCommandPalette?: () => void;
+  commandPaletteItems?: PaletteItem[];
+  onOpenContentHit?: (path: string, line: number) => void;
+  insertHistoryCommand?: ((cmd: string) => void) | null;
 };
 
 /**
@@ -111,6 +115,9 @@ export function WorkspaceSurface({
   onOpenExtensions,
   onOpenSettings,
   onOpenCommandPalette,
+  commandPaletteItems,
+  onOpenContentHit,
+  insertHistoryCommand,
 }: Props) {
   const kind = activeTab?.kind;
   const isTerminalTab = kind === "terminal";
@@ -260,6 +267,32 @@ export function WorkspaceSurface({
           <SettingsApp tab={activeTab?.kind === "settings" ? activeTab : settingsTab} />
         )}
       </div>
+
+      {tabs
+        .filter((t): t is CommandPaletteTab => t.kind === "command-palette")
+        .map((tab) => {
+          const isActive = activeTab?.id === tab.id;
+          return (
+            <div
+              key={tab.id}
+              className={cn(
+                "absolute inset-0",
+                !isActive && "invisible pointer-events-none",
+              )}
+              aria-hidden={!isActive}
+            >
+              <CommandPalette
+                active={isActive}
+                initialMode={tab.initialMode}
+                focusTick={tab.focusTick}
+                commandItems={commandPaletteItems ?? []}
+                workspaceRoot={workspaceRoot}
+                onOpenContentHit={onOpenContentHit ?? (() => {})}
+                insertCommand={insertHistoryCommand ?? null}
+              />
+            </div>
+          );
+        })}
 
       {tabs
         .filter((t): t is import("@/modules/tabs").AntigravityTab => t.kind === "antigravity")

@@ -33,6 +33,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   Cancel01Icon,
   Clock01Icon,
+  CommandIcon,
   ComputerTerminal02Icon,
   File02Icon,
   GitBranchIcon,
@@ -520,7 +521,7 @@ export function TabBar({
                           side="bottom"
                           sideOffset={6}
                           alignOffset={-4}
-                          className="max-h-[300px] w-48 overflow-y-auto rounded-xl border border-border/40 bg-popover/90 p-1 backdrop-blur-md shadow-lg"
+                          className="max-h-[300px] w-48 overflow-y-auto"
                           onClick={(e) => e.stopPropagation()}
                           onPointerDown={(e) => e.stopPropagation()}
                           onPointerUp={(e) => e.stopPropagation()}
@@ -529,7 +530,6 @@ export function TabBar({
                             onSelect={() => {
                               onOverrideLanguage?.(t.id, null);
                             }}
-                            className="flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-lg cursor-default focus:bg-accent focus:text-accent-foreground"
                           >
                             <img
                               src={fileIconUrl(t.title)}
@@ -554,13 +554,13 @@ export function TabBar({
                               e.preventDefault();
                               setShowAllLanguages((v) => !v);
                             }}
-                            className="w-full px-2.5 py-1.5 text-left text-xs text-primary/60 hover:text-primary rounded-lg transition-colors hover:bg-accent"
+                            className="text-muted-foreground"
                           >
                             {showAllLanguages
                               ? tr("tabs.fewerLanguages")
                               : tr("tabs.allLanguages")}
                           </DropdownMenuItem>
-                          <DropdownMenuSeparator className="my-1 border-t border-border/30" />
+                          <DropdownMenuSeparator />
                           {(showAllLanguages
                             ? ALL_LANGUAGES
                             : EXPOSED_LANGUAGES
@@ -573,7 +573,6 @@ export function TabBar({
                                 onSelect={() =>
                                   onOverrideLanguage?.(t.id, lang.ext)
                                 }
-                                className="flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-lg cursor-default focus:bg-accent focus:text-accent-foreground"
                               >
                                 <img
                                   src={fileIconUrl(`dummy.${lang.ext}`)}
@@ -698,7 +697,7 @@ export function TabBar({
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
-            className="min-w-44"
+            className="min-w-52"
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
             <DropdownMenuItem onSelect={() => onNew()}>
@@ -708,7 +707,7 @@ export function TabBar({
                 strokeWidth={1.75}
               />
               <span className="flex-1">{tr("tabs.terminal")}</span>
-              <span className="text-xs text-muted-foreground">
+              <span className="ml-auto pl-6 text-[11.5px] text-muted-foreground">
                 {fmtShortcut(MOD_KEY, "T")}
               </span>
             </DropdownMenuItem>
@@ -719,10 +718,11 @@ export function TabBar({
                 strokeWidth={1.75}
               />
               <span className="flex-1">{tr("tabs.privacy")}</span>
-              <span className="text-xs text-muted-foreground">
+              <span className="ml-auto pl-6 text-[11.5px] text-muted-foreground">
                 {fmtShortcut(MOD_KEY, "R")}
               </span>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => onNewEditor()}>
               <HugeiconsIcon
                 icon={PencilEdit02Icon}
@@ -730,17 +730,18 @@ export function TabBar({
                 strokeWidth={1.75}
               />
               <span className="flex-1">{tr("tabs.editor")}</span>
-              <span className="text-xs text-muted-foreground">
+              <span className="ml-auto pl-6 text-[11.5px] text-muted-foreground">
                 {fmtShortcut(MOD_KEY, "E")}
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onNewPreview()}>
               <HugeiconsIcon icon={Globe02Icon} size={14} strokeWidth={1.75} />
               <span className="flex-1">{tr("tabs.preview")}</span>
-              <span className="text-xs text-muted-foreground">
+              <span className="ml-auto pl-6 text-[11.5px] text-muted-foreground">
                 {fmtShortcut(MOD_KEY, "P")}
               </span>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => onNewGitGraph()}>
               <HugeiconsIcon
                 icon={GitBranchIcon}
@@ -760,43 +761,50 @@ export function TabBar({
               </DropdownMenuItem>
             )}
 
-            {ExtensionRegistry.getActiveTabs()
-              .filter(({ tab }) => {
+            {(() => {
+              const extTabs = ExtensionRegistry.getActiveTabs().filter(({ tab }) => {
                 if (tab.showInNewTabMenu === false) return false;
                 if (tab.showInNewTabMenu === true) return true;
                 const exts = tab.fileExtensions ?? (tab as { file_extensions?: string[] }).file_extensions;
                 return !(exts && exts.length > 0);
-              })
-              .map(({ extension, tab }) => {
-              const iconPath = getExtensionIconPath(extension, resolvedMode);
+              });
+              if (extTabs.length === 0) return null;
               return (
-                <DropdownMenuItem
-                  key={`${extension.id}:${tab.id}`}
-                  onSelect={() => {
-                    window.dispatchEvent(
-                      new CustomEvent("terax:open-extension-tab", {
-                        detail: {
-                          extensionId: extension.id,
-                          tabContributionId: tab.id,
-                          title: tab.title,
-                        },
-                      }),
+                <>
+                  <DropdownMenuSeparator />
+                  {extTabs.map(({ extension, tab }) => {
+                    const iconPath = getExtensionIconPath(extension, resolvedMode);
+                    return (
+                      <DropdownMenuItem
+                        key={`${extension.id}:${tab.id}`}
+                        onSelect={() => {
+                          window.dispatchEvent(
+                            new CustomEvent("terax:open-extension-tab", {
+                              detail: {
+                                extensionId: extension.id,
+                                tabContributionId: tab.id,
+                                title: tab.title,
+                              },
+                            }),
+                          );
+                        }}
+                      >
+                        {iconPath ? (
+                          <img
+                            src={convertFileSrc(iconPath)}
+                            alt=""
+                            className="size-[14px] shrink-0 object-contain"
+                          />
+                        ) : (
+                          <span className="text-[13px] shrink-0">🧩</span>
+                        )}
+                        <span className="flex-1 truncate">{tab.title}</span>
+                      </DropdownMenuItem>
                     );
-                  }}
-                >
-                  {iconPath ? (
-                    <img
-                      src={convertFileSrc(iconPath)}
-                      alt=""
-                      className="size-[14px] shrink-0 object-contain"
-                    />
-                  ) : (
-                    <span className="text-[13px] shrink-0">🧩</span>
-                  )}
-                  <span className="flex-1 truncate">{tab.title}</span>
-                </DropdownMenuItem>
+                  })}
+                </>
               );
-            })}
+            })()}
 
           </DropdownMenuContent>
         </DropdownMenu>
@@ -864,6 +872,16 @@ export function TabIcon({ tab }: { tab: Tab }) {
     return (
       <HugeiconsIcon
         icon={Clock01Icon}
+        size={14}
+        strokeWidth={2}
+        className="shrink-0"
+      />
+    );
+  }
+  if (tab.kind === "command-palette") {
+    return (
+      <HugeiconsIcon
+        icon={CommandIcon}
         size={14}
         strokeWidth={2}
         className="shrink-0"

@@ -332,8 +332,8 @@ export function WelcomeTab({
                   onClick={onOpenExtensions}
                   className="group flex items-start gap-3.5 rounded-lg border border-border/60 bg-card/60 p-3.5 text-left transition-all hover:border-primary/40 hover:bg-accent/40"
                 >
-                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
-                    <HugeiconsIcon icon={PackageIcon} size={15} />
+                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center text-primary">
+                    <HugeiconsIcon icon={PackageIcon} size={18} />
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-foreground group-hover:text-primary">
@@ -353,8 +353,8 @@ export function WelcomeTab({
                   onClick={onOpenSettings}
                   className="group flex items-start gap-3.5 rounded-lg border border-border/60 bg-card/60 p-3.5 text-left transition-all hover:border-primary/40 hover:bg-accent/40"
                 >
-                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-foreground/80">
-                    <HugeiconsIcon icon={Settings02Icon} size={15} />
+                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center text-foreground/80">
+                    <HugeiconsIcon icon={Settings02Icon} size={18} />
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-foreground group-hover:text-primary">

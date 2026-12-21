@@ -661,6 +661,7 @@ export async function onPreferencesChange(
     [KEY_EDITOR_THEME]: "editorTheme",
     [KEY_EDITOR_FONT_SIZE]: "editorFontSize",
     [KEY_AUTOSTART]: "autostart",
+    [KEY_AUTO_UPDATE_ON_LAUNCH]: "autoUpdateOnLaunch",
     [KEY_RESTORE_WINDOW]: "restoreWindowState",
     [KEY_VIM_MODE]: "vimMode",
     [KEY_EDITOR_WORD_WRAP]: "editorWordWrap",

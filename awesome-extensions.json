@@ -6,7 +6,6 @@
       "name": "Blockbench 3D Studio",
       "description": "Creata da christianvanin, basata sul progetto open source Blockbench di JannisX11 (GPL-3.0). Viewer 3D nativo per modelli low-poly .bbmodel con player animazioni, Server MCP e Skill AI.",
       "author": "christianvanin (based on Blockbench by JannisX11)",
-      "version": "1.0.2",
       "repoUrl": "https://github.com/christianvanin/taucode-blockbench",
       "homepage": "https://github.com/JannisX11/blockbench",
       "tags": ["3d", "bbmodel", "mcp", "ai"]

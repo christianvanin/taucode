@@ -1,24 +1,26 @@
 // Copyright (c) 2026 christianvanin
 // Licensed under the GNU GPLv3 (see LICENSE).
 
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { IS_WINDOWS } from "@/lib/platform";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "@/modules/i18n";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { setTauCodeTemplates } from "@/modules/settings/store";
-import { getTemplatesForProject, type ProjectType } from "@/modules/taucode/projectAnalyzer";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { SectionHeader } from "../components/SectionHeader";
-import { SettingRow } from "../components/SettingRow";
 import {
+  getTemplatesForProject,
+  type ProjectType,
+} from "@/modules/taucode/projectAnalyzer";
+import {
+  ArrowReloadHorizontalIcon,
   Cancel01Icon,
+  Copy01Icon,
   HammerIcon,
   PlayIcon,
   Search01Icon,
@@ -26,9 +28,23 @@ import {
   UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { cn } from "@/lib/utils";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { SectionHeader } from "../components/SectionHeader";
+import { SettingRow } from "../components/SettingRow";
 
-const PROJECT_GROUPS: { label: string; options: { value: ProjectType; label: string }[] }[] = [
+type PlatformTab = "unix" | "win";
+
+type TemplateFields = {
+  compileSh: string;
+  compileBat: string;
+  runSh: string;
+  runBat: string;
+};
+
+const PROJECT_GROUPS: {
+  label: string;
+  options: { value: ProjectType; label: string }[];
+}[] = [
   {
     label: "Web & JavaScript",
     options: [
@@ -155,28 +171,143 @@ const PROJECT_GROUPS: { label: string; options: { value: ProjectType; label: str
   },
 ];
 
+function isSameAsDefault(a: TemplateFields, b: TemplateFields): boolean {
+  return (
+    a.compileSh === b.compileSh &&
+    a.compileBat === b.compileBat &&
+    a.runSh === b.runSh &&
+    a.runBat === b.runBat
+  );
+}
+
+function ScriptEditorCard({
+  icon,
+  title,
+  description,
+  value,
+  isModified,
+  onChange,
+  onReset,
+}: {
+  icon: typeof HammerIcon;
+  title: string;
+  description: string;
+  value: string;
+  isModified: boolean;
+  onChange: (value: string) => void;
+  onReset: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const lines = useMemo(() => value.split("\n"), [value]);
+  const lineCount = Math.max(5, lines.length);
+
+  const handleCopy = () => {
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+
+  return (
+    <section className="flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xs transition-colors focus-within:border-ring/60">
+      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <HugeiconsIcon
+            icon={icon}
+            size={15}
+            strokeWidth={1.75}
+            className="shrink-0 text-muted-foreground"
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h3 className="truncate text-[12.5px] font-medium leading-tight">
+                {title}
+              </h3>
+              {isModified && (
+                <span
+                  className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                  title="Modified"
+                />
+              )}
+            </div>
+            <p className="truncate text-[10.5px] leading-tight text-muted-foreground mt-0.5">
+              {description}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {isModified && (
+            <button
+              type="button"
+              onClick={onReset}
+              title="Reset to default"
+              className="flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <HugeiconsIcon
+                icon={ArrowReloadHorizontalIcon}
+                size={13}
+                strokeWidth={1.75}
+              />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCopy}
+            title="Copy script"
+            className="flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <HugeiconsIcon
+              icon={copied ? Tick02Icon : Copy01Icon}
+              size={13}
+              strokeWidth={1.75}
+            />
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-background/70 font-mono text-[12px] leading-[1.65]">
+        <textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          rows={lineCount}
+          wrap="off"
+          spellCheck={false}
+          className="block w-full resize-none overflow-x-auto whitespace-pre bg-transparent px-3.5 py-3 text-[12px] leading-[1.65] text-foreground outline-none placeholder:text-muted-foreground/40 [scrollbar-width:thin]"
+        />
+      </div>
+    </section>
+  );
+}
+
 export function RunnersSection() {
   const { t } = useTranslation();
   const [selectedType, setSelectedType] = useState<ProjectType>("rust_cargo");
+  const [platform, setPlatform] = useState<PlatformTab>(
+    IS_WINDOWS ? "win" : "unix",
+  );
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [hoveredValue, setHoveredValue] = useState<ProjectType | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const tauCodeTemplates = usePreferencesStore((s) => s.tauCodeTemplates);
 
-  const allOptions = useMemo(() => {
-    return PROJECT_GROUPS.flatMap((g) => g.options);
-  }, []);
+  const allOptions = useMemo(() => PROJECT_GROUPS.flatMap((g) => g.options), []);
 
   const currentOption = allOptions.find((opt) => opt.value === selectedType);
   const currentLabel = currentOption ? currentOption.label : selectedType;
+  const currentGroup = PROJECT_GROUPS.find((g) =>
+    g.options.some((o) => o.value === selectedType),
+  )?.label;
 
   useEffect(() => {
     if (open) {
       const timer = setTimeout(() => searchInputRef.current?.focus(), 50);
       return () => clearTimeout(timer);
-    } else {
-      setSearch("");
     }
+    setSearch("");
+    setHoveredValue(null);
   }, [open]);
 
   const filteredGroups = useMemo(() => {
@@ -188,44 +319,75 @@ export function RunnersSection() {
         (opt) =>
           groupMatches ||
           opt.label.toLowerCase().includes(q) ||
-          opt.value.toLowerCase().includes(q)
+          opt.value.toLowerCase().includes(q),
       );
-      return {
-        ...group,
-        options: matchingOptions,
-      };
+      return { ...group, options: matchingOptions };
     }).filter((g) => g.options.length > 0);
   }, [search]);
 
-  // Derive the current template for the selected type, either from custom preferences or defaults
-  const currentTemplate =
-    tauCodeTemplates[selectedType] || getTemplatesForProject(selectedType);
+  const defaultTemplate = useMemo(
+    () => getTemplatesForProject(selectedType),
+    [selectedType],
+  );
+  const currentTemplate = tauCodeTemplates[selectedType] || defaultTemplate;
 
-  const handleTemplateChange = (field: keyof typeof currentTemplate, value: string) => {
-    setTauCodeTemplates({
+  const isTargetCustomized = (type: ProjectType) => {
+    const saved = tauCodeTemplates[type];
+    if (!saved) return false;
+    return !isSameAsDefault(saved, getTemplatesForProject(type));
+  };
+
+  const hasTargetChanges = isTargetCustomized(selectedType);
+
+  const handleTemplateChange = (field: keyof TemplateFields, value: string) => {
+    const updated: TemplateFields = {
+      ...currentTemplate,
+      [field]: value,
+    };
+    if (isSameAsDefault(updated, defaultTemplate)) {
+      const next = { ...tauCodeTemplates };
+      delete next[selectedType];
+      void setTauCodeTemplates(next);
+      return;
+    }
+    void setTauCodeTemplates({
       ...tauCodeTemplates,
-      [selectedType]: {
-        ...currentTemplate,
-        [field]: value,
-      },
+      [selectedType]: updated,
     });
   };
 
-  const textareaClasses = cn(
-    "font-mono text-[11.5px] min-h-[140px] rounded-lg border border-border bg-card p-3 leading-relaxed shadow-xs resize-y",
-    "focus-visible:ring-1 focus-visible:ring-primary/40 focus-visible:bg-card transition-colors"
-  );
+  const handleResetTarget = () => {
+    if (!tauCodeTemplates[selectedType]) return;
+    const next = { ...tauCodeTemplates };
+    delete next[selectedType];
+    void setTauCodeTemplates(next);
+  };
+
+  const compileField: keyof TemplateFields =
+    platform === "unix" ? "compileSh" : "compileBat";
+  const runField: keyof TemplateFields =
+    platform === "unix" ? "runSh" : "runBat";
 
   return (
-    <div className="flex flex-col gap-8 pb-24">
+    <div className="flex flex-col gap-5 pb-12">
       <SectionHeader
         title={t("settings.runners.title")}
         description={t("settings.runners.desc")}
       />
 
       <SettingRow
-        title={t("settings.runners.target")}
+        title={
+          <span className="flex items-center gap-1.5">
+            {t("settings.runners.target")}
+            {currentGroup && (
+              <span className="text-[11px] font-normal text-muted-foreground">
+                · {currentGroup}
+              </span>
+            )}
+          </span>
+        }
         description={t("settings.runners.targetDesc")}
+        className="items-center"
       >
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
@@ -233,31 +395,38 @@ export function RunnersSection() {
               type="button"
               role="combobox"
               aria-expanded={open}
-              className="flex h-8 min-w-[190px] items-center justify-between gap-2 rounded-3xl border border-transparent bg-input/50 px-3 py-1.5 text-[12px] whitespace-nowrap transition-[color,box-shadow,background-color] outline-none hover:bg-input/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 cursor-pointer"
+              className="flex h-8 min-w-[205px] cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-background/70 px-3 text-[12px] whitespace-nowrap transition-colors outline-none hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
             >
-              <span className="truncate font-medium">{currentLabel}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                {hasTargetChanges && (
+                  <span
+                    className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                    title="Modified"
+                  />
+                )}
+                <span className="truncate font-medium">{currentLabel}</span>
+              </span>
               <HugeiconsIcon
                 icon={UnfoldMoreIcon}
                 strokeWidth={2}
-                className="pointer-events-none size-4 text-muted-foreground shrink-0"
+                className="pointer-events-none size-3.5 shrink-0 text-muted-foreground"
               />
             </button>
           </PopoverTrigger>
           <PopoverContent
-            className="w-[280px] p-0 gap-0 rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden"
+            className="w-[270px] gap-0 overflow-hidden rounded-[6px] border border-foreground/15 bg-popover p-0 text-popover-foreground shadow-[0_6px_20px_rgba(0,0,0,0.35)] ring-0 dark:border-white/15 dark:shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
             align="end"
             sideOffset={4}
           >
-            {/* Barra di ricerca con icona e pulsante reset */}
-            <div className="p-2 border-b border-border/50 bg-popover/80 backdrop-blur-xs">
+            <div className="border-b border-border bg-popover p-1.5">
               <div className="relative flex items-center">
                 <HugeiconsIcon
                   icon={Search01Icon}
-                  size={14}
+                  size={13}
                   strokeWidth={2}
-                  className="absolute left-2.5 text-muted-foreground pointer-events-none"
+                  className="pointer-events-none absolute left-2 text-muted-foreground"
                 />
-                <Input
+                <input
                   ref={searchInputRef}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -273,7 +442,7 @@ export function RunnersSection() {
                     }
                   }}
                   placeholder={t("settings.runners.searchTarget")}
-                  className="h-8 pl-8 pr-7 text-xs bg-input/50 border-transparent rounded-xl focus-visible:ring-1 focus-visible:ring-primary/40"
+                  className="h-7 w-full rounded-[4px] border border-border/80 bg-background/80 pr-7 pl-7 text-[12px] text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-[#0078d4]"
                 />
                 {search && (
                   <button
@@ -282,7 +451,7 @@ export function RunnersSection() {
                       setSearch("");
                       searchInputRef.current?.focus();
                     }}
-                    className="absolute right-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    className="absolute right-2 cursor-pointer text-muted-foreground hover:text-foreground"
                   >
                     <HugeiconsIcon icon={Cancel01Icon} size={13} />
                   </button>
@@ -290,44 +459,62 @@ export function RunnersSection() {
               </div>
             </div>
 
-            {/* Pannello a scorrimento */}
             <ScrollArea className="max-h-[300px]">
-              <div className="p-1 pr-2">
+              <div
+                className="p-1"
+                onMouseLeave={() => setHoveredValue(null)}
+              >
                 {filteredGroups.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-muted-foreground">
+                  <div className="py-6 text-center text-[12px] text-muted-foreground">
                     {t("settings.runners.noTargetFound")}
                   </div>
                 ) : (
-                  filteredGroups.map((group) => (
-                    <div key={group.label} className="mb-2 last:mb-0">
-                      <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground select-none">
+                  filteredGroups.map((group, groupIndex) => (
+                    <div key={group.label}>
+                      {groupIndex > 0 && (
+                        <div className="-mx-1 my-1 h-px bg-border" />
+                      )}
+                      <div className="px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/75 select-none">
                         {group.label}
                       </div>
-                      <div className="flex flex-col gap-0.5">
+                      <div className="flex flex-col">
                         {group.options.map((pt) => {
                           const isSelected = pt.value === selectedType;
+                          const isHighlighted = hoveredValue
+                            ? hoveredValue === pt.value
+                            : isSelected;
+                          const isCustom = isTargetCustomized(pt.value);
                           return (
                             <button
                               key={pt.value}
                               type="button"
+                              onMouseEnter={() => setHoveredValue(pt.value)}
                               onClick={() => {
                                 setSelectedType(pt.value);
                                 setOpen(false);
                               }}
                               className={cn(
-                                "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors cursor-pointer select-none",
-                                isSelected
-                                  ? "bg-accent text-accent-foreground font-medium"
-                                  : "text-foreground hover:bg-accent/60 hover:text-foreground"
+                                "flex w-full cursor-default items-center justify-between rounded-[4px] px-2.5 py-[5px] text-left text-[12.5px] leading-4 font-normal outline-none select-none focus-visible:bg-[#0078d4] focus-visible:text-white",
+                                isHighlighted
+                                  ? "bg-[#0078d4] text-white"
+                                  : "text-foreground",
                               )}
                             >
-                              <span className="truncate">{pt.label}</span>
+                              <span className="flex min-w-0 items-center gap-2">
+                                <span className="truncate">{pt.label}</span>
+                                {isCustom && (
+                                  <span
+                                    className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                                    title="Modified"
+                                  />
+                                )}
+                              </span>
                               {isSelected && (
                                 <HugeiconsIcon
                                   icon={Tick02Icon}
-                                  size={14}
+                                  size={13}
                                   strokeWidth={2}
-                                  className="text-primary shrink-0 ml-2"
+                                  className="ml-2 shrink-0 text-current"
                                 />
                               )}
                             </button>
@@ -343,82 +530,86 @@ export function RunnersSection() {
         </Popover>
       </SettingRow>
 
-      {/* Compile Phase Block */}
-      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-xs">
-        <div className="flex items-center gap-2">
-          <HugeiconsIcon icon={HammerIcon} size={16} className="text-primary" />
-          <div>
-            <h3 className="text-[13px] font-semibold leading-none">{t("settings.runners.compilePhase")}</h3>
-            <p className="text-[11.5px] text-muted-foreground mt-1.5">{t("settings.runners.compilePhaseDesc")}</p>
-          </div>
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <div
+          role="tablist"
+          aria-label="Target operating system"
+          className="inline-flex items-center rounded-lg border border-border bg-card p-0.5 shadow-xs"
+        >
+          {(
+            [
+              { id: "unix", label: "macOS / Linux", ext: ".sh" },
+              { id: "win", label: "Windows", ext: ".bat" },
+            ] as const
+          ).map((item) => {
+            const active = platform === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setPlatform(item.id)}
+                className={cn(
+                  "flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-3 text-[11.5px] font-medium transition-colors",
+                  active
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span>{item.label}</span>
+                <span className="font-mono text-[10px] opacity-60">
+                  {item.ext}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        <Tabs defaultValue="unix" className="w-full mt-2">
-          <TabsList className="mb-3 h-8 bg-muted border border-border/60 p-0.5 rounded-md">
-            <TabsTrigger value="unix" className="h-7 px-4 text-[11px] rounded-sm">
-              macOS / Linux (.sh)
-            </TabsTrigger>
-            <TabsTrigger value="win" className="h-7 px-4 text-[11px] rounded-sm">
-              Windows (.bat)
-            </TabsTrigger>
-          </TabsList>
-          
-          <TabsContent value="unix" className="mt-0">
-            <Textarea
-              value={currentTemplate.compileSh}
-              onChange={(e) => handleTemplateChange("compileSh", e.target.value)}
-              className={textareaClasses}
-              spellCheck={false}
+        {hasTargetChanges && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleResetTarget}
+            className="h-7 cursor-pointer gap-1.5 px-2.5 text-[11.5px] text-muted-foreground hover:text-foreground"
+          >
+            <HugeiconsIcon
+              icon={ArrowReloadHorizontalIcon}
+              size={13}
+              strokeWidth={1.75}
             />
-          </TabsContent>
-          <TabsContent value="win" className="mt-0">
-            <Textarea
-              value={currentTemplate.compileBat}
-              onChange={(e) => handleTemplateChange("compileBat", e.target.value)}
-              className={textareaClasses}
-              spellCheck={false}
-            />
-          </TabsContent>
-        </Tabs>
+            <span>Reset</span>
+          </Button>
+        )}
       </div>
 
-      {/* Run Phase Block */}
-      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-xs">
-        <div className="flex items-center gap-2">
-          <HugeiconsIcon icon={PlayIcon} size={16} className="text-primary" />
-          <div>
-            <h3 className="text-[13px] font-semibold leading-none">{t("settings.runners.runPhase")}</h3>
-            <p className="text-[11.5px] text-muted-foreground mt-1.5">{t("settings.runners.runPhaseDesc")}</p>
-          </div>
-        </div>
+      <div className="flex flex-col gap-3.5">
+        <ScriptEditorCard
+          icon={HammerIcon}
+          title={t("settings.runners.compilePhase")}
+          description={t("settings.runners.compilePhaseDesc")}
+          value={currentTemplate[compileField]}
+          isModified={
+            currentTemplate[compileField] !== defaultTemplate[compileField]
+          }
+          onChange={(v) => handleTemplateChange(compileField, v)}
+          onReset={() =>
+            handleTemplateChange(compileField, defaultTemplate[compileField])
+          }
+        />
 
-        <Tabs defaultValue="unix" className="w-full mt-2">
-          <TabsList className="mb-3 h-8 bg-muted border border-border/60 p-0.5 rounded-md">
-            <TabsTrigger value="unix" className="h-7 px-4 text-[11px] rounded-sm">
-              macOS / Linux (.sh)
-            </TabsTrigger>
-            <TabsTrigger value="win" className="h-7 px-4 text-[11px] rounded-sm">
-              Windows (.bat)
-            </TabsTrigger>
-          </TabsList>
-          
-          <TabsContent value="unix" className="mt-0">
-            <Textarea
-              value={currentTemplate.runSh}
-              onChange={(e) => handleTemplateChange("runSh", e.target.value)}
-              className={textareaClasses}
-              spellCheck={false}
-            />
-          </TabsContent>
-          <TabsContent value="win" className="mt-0">
-            <Textarea
-              value={currentTemplate.runBat}
-              onChange={(e) => handleTemplateChange("runBat", e.target.value)}
-              className={textareaClasses}
-              spellCheck={false}
-            />
-          </TabsContent>
-        </Tabs>
+        <ScriptEditorCard
+          icon={PlayIcon}
+          title={t("settings.runners.runPhase")}
+          description={t("settings.runners.runPhaseDesc")}
+          value={currentTemplate[runField]}
+          isModified={currentTemplate[runField] !== defaultTemplate[runField]}
+          onChange={(v) => handleTemplateChange(runField, v)}
+          onReset={() =>
+            handleTemplateChange(runField, defaultTemplate[runField])
+          }
+        />
       </div>
     </div>
   );
