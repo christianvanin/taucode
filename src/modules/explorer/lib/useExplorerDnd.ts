@@ -8,6 +8,8 @@ type Options = {
   rootPath: string;
   isDir: (path: string) => boolean | undefined;
   onMove: (from: string, toDir: string) => void;
+  getDragPaths?: (source: string) => string[];
+  onMoveMany?: (sources: string[], toDir: string) => void;
 };
 
 const THRESHOLD = 5;
@@ -21,7 +23,7 @@ function parentDir(path: string): string {
 // native HTML5 DnD which Tauri intercepts when dragDropEnabled is on. The ghost
 // follows the cursor via direct DOM writes, so dragging re-renders only when the
 // drop target changes, not on every move.
-export function useExplorerDnd({ rootPath, isDir, onMove }: Options) {
+export function useExplorerDnd({ rootPath, isDir, onMove, getDragPaths, onMoveMany }: Options) {
   const [dragLabel, setDragLabel] = useState<string | null>(null);
   const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
 
@@ -30,8 +32,8 @@ export function useExplorerDnd({ rootPath, isDir, onMove }: Options) {
   const dropTargetRef = useRef<string | null>(null);
   const suppressClickRef = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
-  const optsRef = useRef({ rootPath, isDir, onMove });
-  optsRef.current = { rootPath, isDir, onMove };
+  const optsRef = useRef({ rootPath, isDir, onMove, getDragPaths, onMoveMany });
+  optsRef.current = { rootPath, isDir, onMove, getDragPaths, onMoveMany };
 
   const placeGhost = (x: number, y: number) => {
     lastPosRef.current = { x, y };
@@ -52,10 +54,19 @@ export function useExplorerDnd({ rootPath, isDir, onMove }: Options) {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-fs-path]");
     const source = el?.getAttribute("data-fs-path");
     if (!source) return;
-    const name = source.slice(source.lastIndexOf("/") + 1);
+    const sources = optsRef.current.getDragPaths
+      ? optsRef.current.getDragPaths(source)
+      : [source];
+    const name =
+      sources.length > 1
+        ? `${sources.length} items`
+        : source.slice(source.lastIndexOf("/") + 1);
     const sx = e.clientX;
     const sy = e.clientY;
     let active = false;
+
+    const canMoveInto = (s: string, t: string) =>
+      t !== s && !t.startsWith(`${s}/`) && parentDir(s) !== t;
 
     const move = (ev: PointerEvent) => {
       if (!active) {
@@ -71,10 +82,7 @@ export function useExplorerDnd({ rootPath, isDir, onMove }: Options) {
         ?.closest<HTMLElement>("[data-fs-path]");
       const p = hit?.getAttribute("data-fs-path");
       const t = p ? (isDir(p) ? p : parentDir(p)) : rootPath;
-      const valid =
-        t !== source && !t.startsWith(`${source}/`) && parentDir(source) !== t
-          ? t
-          : null;
+      const valid = sources.some((s) => canMoveInto(s, t)) ? t : null;
       if (dropTargetRef.current !== valid) {
         dropTargetRef.current = valid;
         setDropTargetDir(valid);
@@ -89,8 +97,17 @@ export function useExplorerDnd({ rootPath, isDir, onMove }: Options) {
     const end = (commit: boolean) => {
       detach();
       if (!active) return;
-      if (commit && dropTargetRef.current)
-        optsRef.current.onMove(source, dropTargetRef.current);
+      if (commit && dropTargetRef.current) {
+        const targetDir = dropTargetRef.current;
+        const movable = sources.filter((s) => canMoveInto(s, targetDir));
+        if (movable.length > 0) {
+          if (optsRef.current.onMoveMany) {
+            optsRef.current.onMoveMany(movable, targetDir);
+          } else {
+            for (const s of movable) optsRef.current.onMove(s, targetDir);
+          }
+        }
+      }
       suppressClickRef.current = true;
       setTimeout(() => {
         suppressClickRef.current = false;

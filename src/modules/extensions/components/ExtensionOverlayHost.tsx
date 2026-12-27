@@ -337,6 +337,34 @@ export function ExtensionOverlayHost({
       window.removeEventListener("taucode:extension-command", onExtCommand);
   }, [allOverlays, extensions, toggleOverlay, setOverlayVisible, layer]);
 
+  // Forward generic context-menu evaluation queries to mounted overlays of each extension
+  useEffect(() => {
+    const onEvalContextMenu = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        requestId: string;
+        extensionId: string;
+        filePath: string;
+        isDir: boolean;
+        items: Array<{ id: string; params?: Record<string, unknown> }>;
+      }>).detail;
+      if (!detail?.extensionId || !detail.requestId) return;
+      for (const [key, iframe] of iframeRefs.current.entries()) {
+        if (key.startsWith(`${detail.extensionId}:`)) {
+          iframe.contentWindow?.postMessage(
+            {
+              type: "taucode:evaluateContextMenu",
+              payload: detail,
+            },
+            "*",
+          );
+        }
+      }
+    };
+    window.addEventListener("taucode:extension-context-evaluate", onEvalContextMenu);
+    return () =>
+      window.removeEventListener("taucode:extension-context-evaluate", onEvalContextMenu);
+  }, []);
+
   // Forward cross-host overlay broadcasts to iframes mounted in this layer
   useEffect(() => {
     const onBroadcast = (ev: Event) => {
@@ -508,6 +536,20 @@ export function ExtensionOverlayHost({
         }
         case "taucode:clearCssVars": {
           clearExtensionCssVars(extensionId);
+          break;
+        }
+        case "taucode:contextMenuState": {
+          if (payload?.requestId && payload?.disabled && typeof payload.disabled === "object") {
+            window.dispatchEvent(
+              new CustomEvent("taucode:extension-context-state", {
+                detail: {
+                  requestId: String(payload.requestId),
+                  extensionId,
+                  disabled: payload.disabled as Record<string, boolean>,
+                },
+              }),
+            );
+          }
           break;
         }
         case "taucode:setThemeMode": {

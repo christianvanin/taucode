@@ -713,6 +713,7 @@ export const EditorPane = memo(
       if (customExt && customTabContrib) {
         return (
           <ExtensionTabHost
+            key={path}
             tab={{
               id: 0,
               kind: "extension",

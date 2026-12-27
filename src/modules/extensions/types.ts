@@ -9,6 +9,7 @@ export interface ExtensionTabContribution {
   entry?: string;
   fileExtensions?: string[];
   singleton?: boolean;
+  keepAlive?: boolean;
   showInNewTabMenu?: boolean;
   showInSettings?: boolean;
 }

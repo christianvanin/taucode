@@ -195,6 +195,11 @@ export function ExtensionTabHost({
 
     window.addEventListener("message", handleMessage);
     return () => {
+      try {
+        iframeRef.current?.contentWindow?.postMessage({ type: "taucode:dispose" }, "*");
+      } catch {
+        // ignore cross-origin or detached iframe errors
+      }
       window.removeEventListener("message", handleMessage);
       unsub();
     };
@@ -290,9 +295,8 @@ export function ExtensionTabHost({
     <div className="relative w-full h-full flex flex-col overflow-hidden bg-background">
       <div className="relative flex-1 w-full min-h-0 overflow-hidden">
         {loading && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/80 backdrop-blur-xs text-xs text-muted-foreground gap-2">
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/80">
             <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin text-primary" />
-            <span>Caricamento scheda estensione...</span>
           </div>
         )}
         <iframe

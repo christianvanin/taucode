@@ -4,6 +4,8 @@
 import { cn, isMarkdownPath, isSvgPath } from "@/lib/utils";
 import { MarkdownViewToggle } from "@/modules/markdown";
 import { SvgViewToggle } from "@/modules/svg";
+import { ExtensionRegistry } from "@/modules/extensions/ExtensionRegistry";
+import { useExtensionsStore } from "@/modules/extensions/store";
 import type { EditorTab, Tab } from "@/modules/tabs";
 import { useEffect, useRef } from "react";
 import { EditorPane, type EditorPaneHandle } from "./EditorPane";
@@ -20,6 +22,8 @@ type Props = {
   borderless?: boolean;
 };
 
+const BUILTIN_3D_RE = /\.(glb|gltf|fbx|stl)$/i;
+
 export function EditorStack({
   tabs,
   activeId,
@@ -31,6 +35,7 @@ export function EditorStack({
   onPromoteTemporary,
   borderless = true,
 }: Props) {
+  const extensions = useExtensionsStore((s) => s.extensions);
   const editors = tabs.filter(
     (t): t is EditorTab => t.kind === "editor" && !t.cold,
   );
@@ -103,6 +108,11 @@ export function EditorStack({
     <div className="relative h-full w-full">
       {editors.map((t) => {
         const visible = t.id === activeId;
+        if (!visible && !t.dirty) {
+          if (BUILTIN_3D_RE.test(t.path)) return null;
+          const extTab = ExtensionRegistry.findTabForFileExtension(t.path, extensions);
+          if (extTab && !extTab.tab.keepAlive) return null;
+        }
         return (
           <div
             key={t.id}

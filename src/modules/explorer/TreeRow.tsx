@@ -31,7 +31,7 @@ export type EntryRowProps = {
   isRenaming: boolean;
   isDropTarget?: boolean;
   onOpenFile: (path: string, pin?: boolean) => void;
-  onSelectPath: (path: string) => void;
+  onSelectPath: (path: string, event?: React.MouseEvent) => void;
   onSetProjectRoot?: (path: string) => void;
   gitStatusCode?: GitStatusCode | null;
   gitignored?: boolean;
@@ -82,9 +82,10 @@ function EntryRowImpl(props: EntryRowProps) {
     );
   }
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent) => {
     if (renameInProgress) return;
-    onSelectPath(path);
+    onSelectPath(path, e);
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (isDir) actions.toggle(path);
     else onOpenFile(path);
   };

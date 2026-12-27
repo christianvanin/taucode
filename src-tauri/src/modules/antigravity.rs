@@ -745,7 +745,7 @@ pub fn kill_process_on_port(port: u16) {
     #[cfg(target_os = "windows")]
     {
         let cmd_str = format!(
-            "for /f \"tokens=5\" %a in ('netstat -aon -p tcp ^| findstr \":{}\" ^| findstr \"LISTENING\"') do @if not \"%a\"==\"{}\" taskkill /f /pid %a >nul 2>&1",
+            "for /f \"tokens=5\" %a in ('netstat -aon -p tcp ^| findstr \":{}\" ^| findstr \"LISTENING\"') do @if not \"%a\"==\"{}\" taskkill /f /t /pid %a >nul 2>&1",
             port, current_pid
         );
         let mut cmd = Command::new("cmd");

@@ -63,7 +63,7 @@ export class ExtensionRegistry {
   }
 
   /**
-   * Trova la prima tab abilitata associata a una determinata estensione di file (es. ".bbmodel")
+   * Trova la prima tab abilitata associata a una determinata estensione di file (es. ".custom")
    */
   static findTabForFileExtension(
     filePath: string,

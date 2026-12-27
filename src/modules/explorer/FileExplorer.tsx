@@ -240,6 +240,7 @@ export const FileExplorer = memo(
       gitDecorations,
     );
     const [selectedPath, setSelectedPath] = useState<string | null>(null);
+    const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [searchMode, setSearchMode] = useState<"files" | "content">("files");
     const [isSearchActive, setIsSearchActive] = useState(false);
@@ -285,6 +286,55 @@ export const FileExplorer = memo(
         installedExtensions,
       );
     }, [menuTarget, installedExtensions]);
+
+    const [disabledExtMenuItems, setDisabledExtMenuItems] = useState<Record<string, boolean>>({});
+    useEffect(() => {
+      setDisabledExtMenuItems({});
+      if (!menuTarget || menuTarget.isVirtual || extensionContextMenus.length === 0) {
+        return;
+      }
+      const requestId = `ctx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const onState = (ev: Event) => {
+        const detail = (ev as CustomEvent<{
+          requestId: string;
+          extensionId: string;
+          disabled: Record<string, boolean>;
+        }>).detail;
+        if (!detail || detail.requestId !== requestId || !detail.disabled) return;
+        setDisabledExtMenuItems((prev) => {
+          const next = { ...prev };
+          for (const [itemId, isDisabled] of Object.entries(detail.disabled)) {
+            next[`${detail.extensionId}:${itemId}`] = Boolean(isDisabled);
+          }
+          return next;
+        });
+      };
+      window.addEventListener("taucode:extension-context-state", onState);
+
+      const byExtension = new Map<string, Array<{ id: string; params?: Record<string, unknown> }>>();
+      for (const entry of extensionContextMenus) {
+        const list = byExtension.get(entry.extension.id) ?? [];
+        list.push({ id: entry.item.id, params: entry.item.params });
+        byExtension.set(entry.extension.id, list);
+      }
+      for (const [extensionId, items] of byExtension.entries()) {
+        window.dispatchEvent(
+          new CustomEvent("taucode:extension-context-evaluate", {
+            detail: {
+              requestId,
+              extensionId,
+              filePath: menuTarget.path,
+              isDir: menuTarget.isDir,
+              items,
+            },
+          }),
+        );
+      }
+
+      return () => {
+        window.removeEventListener("taucode:extension-context-state", onState);
+      };
+    }, [menuTarget, extensionContextMenus]);
 
     const groupedExtensionMenus = useMemo(() => {
       const topLevel: typeof extensionContextMenus = [];
@@ -354,10 +404,71 @@ export const FileExplorer = memo(
       },
       [entryIndexByPath, rows],
     );
+    const pruneDescendantPaths = useCallback((paths: string[]) => {
+      const sorted = [...paths].sort((a, b) => a.length - b.length);
+      const out: string[] = [];
+      for (const p of sorted) {
+        if (!out.some((parent) => p === parent || p.startsWith(`${parent}/`))) {
+          out.push(p);
+        }
+      }
+      return out;
+    }, []);
+
+    const selectSingle = useCallback((path: string | null) => {
+      setSelectedPath(path);
+      setSelectedPaths(path ? new Set([path]) : new Set());
+    }, []);
+
+    const handleSelectPath = useCallback(
+      (path: string, event?: React.MouseEvent) => {
+        if (event && (event.ctrlKey || event.metaKey)) {
+          setSelectedPaths((prev) => {
+            const next = new Set(prev);
+            if (selectedPath && next.size === 0) next.add(selectedPath);
+            if (next.has(path)) {
+              next.delete(path);
+              const fallback = next.size > 0 ? Array.from(next)[next.size - 1] : null;
+              setSelectedPath(fallback);
+            } else {
+              next.add(path);
+              setSelectedPath(path);
+            }
+            return next;
+          });
+          return;
+        }
+        if (event?.shiftKey && selectedPath) {
+          const a = entryPaths.indexOf(selectedPath);
+          const b = entryPaths.indexOf(path);
+          if (a >= 0 && b >= 0) {
+            const [lo, hi] = a <= b ? [a, b] : [b, a];
+            setSelectedPaths(new Set(entryPaths.slice(lo, hi + 1)));
+            setSelectedPath(path);
+            return;
+          }
+        }
+        selectSingle(path);
+      },
+      [entryPaths, selectedPath, selectSingle],
+    );
+
     const dnd = useExplorerDnd({
       rootPath: rootPath ?? "",
       isDir: isDirAt,
       onMove: tree.movePath,
+      getDragPaths: (source) =>
+        selectedPaths.has(source) && selectedPaths.size > 1
+          ? pruneDescendantPaths(Array.from(selectedPaths))
+          : [source],
+      onMoveMany: async (sources, toDir) => {
+        const clean = pruneDescendantPaths(sources);
+        for (const s of clean) {
+          await tree.movePath(s, toDir);
+        }
+        setSelectedPaths(new Set());
+        setSelectedPath(null);
+      },
     });
 
     const fileDrop = useExplorerFileDrop({
@@ -427,6 +538,16 @@ export const FileExplorer = memo(
       if (selectedPath && !entryIndexByPath.has(selectedPath)) {
         setSelectedPath(null);
       }
+      setSelectedPaths((prev) => {
+        if (prev.size === 0) return prev;
+        let changed = false;
+        const next = new Set<string>();
+        for (const p of prev) {
+          if (entryIndexByPath.has(p)) next.add(p);
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
     }, [entryIndexByPath, selectedPath]);
 
     const virtualizer = useVirtualizer({
@@ -453,9 +574,9 @@ export const FileExplorer = memo(
       }
       if (!entryIndexByPath.has(activeFilePath)) return;
       lastSyncedActivePathRef.current = activeFilePath;
-      setSelectedPath(activeFilePath);
+      selectSingle(activeFilePath);
       requestAnimationFrame(() => scrollEntryIntoView(activeFilePath));
-    }, [activeFilePath, entryIndexByPath, scrollEntryIntoView]);
+    }, [activeFilePath, entryIndexByPath, scrollEntryIntoView, selectSingle]);
 
     useImperativeHandle(
       ref,
@@ -464,7 +585,7 @@ export const FileExplorer = memo(
           containerRef.current?.focus();
           if (!selectedPath && entryPaths.length > 0) {
             const first = entryPaths[0];
-            setSelectedPath(first);
+            selectSingle(first);
             requestAnimationFrame(() => scrollEntryIntoView(first));
           }
         },
@@ -549,11 +670,17 @@ export const FileExplorer = memo(
       const move = (next: number) => {
         const clamped = Math.max(0, Math.min(entryPaths.length - 1, next));
         const path = entryPaths[clamped];
-        setSelectedPath(path);
+        selectSingle(path);
         requestAnimationFrame(() => scrollEntryIntoView(path));
       };
 
       switch (e.key) {
+        case "Escape":
+          if (selectedPaths.size > 1) {
+            e.preventDefault();
+            selectSingle(selectedPath);
+          }
+          break;
         case "ArrowDown":
           e.preventDefault();
           move(currentIdx < 0 ? 0 : currentIdx + 1);
@@ -636,11 +763,11 @@ export const FileExplorer = memo(
               depth={row.depth}
               actions={rowActions}
               renameInProgress={renameInProgress}
-              isSelected={selectedPath === row.path}
+              isSelected={selectedPaths.has(row.path) || selectedPath === row.path}
               isRenaming={row.kind === "rename"}
               isDropTarget={dropTargetDir === row.path}
               onOpenFile={onOpenFile}
-              onSelectPath={setSelectedPath}
+              onSelectPath={handleSelectPath}
               onSetProjectRoot={onSetProjectRoot}
               gitStatusCode={row.gitStatusCode}
               gitignored={gitDecorations && row.gitignored}
@@ -822,16 +949,19 @@ export const FileExplorer = memo(
                   const idx =
                     path != null ? entryIndexByPath.get(path) : undefined;
                   const row = idx !== undefined ? rows[idx] : undefined;
-                  setMenuTarget(
-                    row && row.kind === "entry"
-                      ? {
-                          path: row.path,
-                          name: row.name,
-                          isDir: row.isDir,
-                          isVirtual: row.isVirtual,
-                        }
-                      : null,
-                  );
+                  if (row && row.kind === "entry") {
+                    if (!selectedPaths.has(row.path)) {
+                      selectSingle(row.path);
+                    }
+                    setMenuTarget({
+                      path: row.path,
+                      name: row.name,
+                      isDir: row.isDir,
+                      isVirtual: row.isVirtual,
+                    });
+                  } else {
+                    setMenuTarget(null);
+                  }
                   setDeleteConfirm(false);
                   setMenuNonce((n) => n + 1);
                 }}
@@ -950,7 +1080,13 @@ export const FileExplorer = memo(
                 if (tree.renaming || tree.pendingCreate) e.preventDefault();
               }}
             >
-              {menuTarget ? (
+              {menuTarget ? (() => {
+                const actionPaths =
+                  selectedPaths.has(menuTarget.path) && selectedPaths.size > 1
+                    ? Array.from(selectedPaths)
+                    : [menuTarget.path];
+                const isMulti = actionPaths.length > 1;
+                return (
                 <>
                   {!menuTarget.isDir && (
                     <ContextMenuItem
@@ -971,10 +1107,12 @@ export const FileExplorer = memo(
                             (entry.item as { title_i18n?: Record<string, string> }).title_i18n,
                           language,
                         );
+                        const itemKey = `${entry.extension.id}:${entry.item.id}`;
                         return (
                           <ContextMenuItem
-                            key={`${entry.extension.id}:${entry.item.id}`}
+                            key={itemKey}
                             className={COMPACT_ITEM}
+                            disabled={Boolean(disabledExtMenuItems[itemKey])}
                             onSelect={() =>
                               triggerExtensionContextMenu(entry, menuTarget)
                             }
@@ -996,10 +1134,12 @@ export const FileExplorer = memo(
                                   (entry.item as { title_i18n?: Record<string, string> }).title_i18n,
                                 language,
                               );
+                              const itemKey = `${entry.extension.id}:${entry.item.id}`;
                               return (
                                 <ContextMenuItem
-                                  key={`${entry.extension.id}:${entry.item.id}`}
+                                  key={itemKey}
                                   className={COMPACT_ITEM}
+                                  disabled={Boolean(disabledExtMenuItems[itemKey])}
                                   onSelect={() =>
                                     triggerExtensionContextMenu(entry, menuTarget)
                                   }
@@ -1064,27 +1204,39 @@ export const FileExplorer = memo(
                   >
                     {t("explorer.newFolder")}
                   </ContextMenuItem>
+                  {!isMulti && (
+                    <>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem
+                        className={COMPACT_ITEM}
+                        onSelect={() => tree.beginRename(menuTarget.path)}
+                      >
+                        {t("explorer.rename")}
+                      </ContextMenuItem>
+                    </>
+                  )}
                   <ContextMenuSeparator />
                   <ContextMenuItem
                     className={COMPACT_ITEM}
-                    onSelect={() => tree.beginRename(menuTarget.path)}
+                    onSelect={() => void copyToClipboard(actionPaths.join("\n"))}
                   >
-                    {t("explorer.rename")}
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem
-                    className={COMPACT_ITEM}
-                    onSelect={() => void copyToClipboard(menuTarget.path)}
-                  >
-                    {t("explorer.copyPath")}
+                    {isMulti
+                      ? `${t("explorer.copyPath")} (${actionPaths.length})`
+                      : t("explorer.copyPath")}
                   </ContextMenuItem>
                   <ContextMenuItem
                     className={COMPACT_ITEM}
                     onSelect={() =>
-                      void copyToClipboard(relativePath(normRoot, menuTarget.path))
+                      void copyToClipboard(
+                        actionPaths
+                          .map((p) => relativePath(normRoot, p))
+                          .join("\n"),
+                      )
                     }
                   >
-                    {t("explorer.copyRelativePath")}
+                    {isMulti
+                      ? `${t("explorer.copyRelativePath")} (${actionPaths.length})`
+                      : t("explorer.copyRelativePath")}
                   </ContextMenuItem>
                   <ContextMenuSeparator />
                   <ContextMenuItem
@@ -1092,7 +1244,14 @@ export const FileExplorer = memo(
                     variant="destructive"
                     onSelect={(e) => {
                       if (deleteConfirm) {
-                        void tree.deletePath(menuTarget.path);
+                        const targets = pruneDescendantPaths(actionPaths);
+                        void (async () => {
+                          for (const p of targets) {
+                            await tree.deletePath(p);
+                          }
+                          setSelectedPaths(new Set());
+                          setSelectedPath(null);
+                        })();
                       } else {
                         // Keep the menu open on the first click so the user
                         // can confirm; let it close normally on the second.
@@ -1101,10 +1260,17 @@ export const FileExplorer = memo(
                       }
                     }}
                   >
-                    {deleteConfirm ? t("explorer.confirmDelete") : t("explorer.delete")}
+                    {deleteConfirm
+                      ? isMulti
+                        ? `${t("explorer.confirmDelete")} (${actionPaths.length})`
+                        : t("explorer.confirmDelete")
+                      : isMulti
+                        ? `${t("explorer.delete")} (${actionPaths.length})`
+                        : t("explorer.delete")}
                   </ContextMenuItem>
                 </>
-              ) : (
+                );
+              })() : (
                 <>
                   {onRevealInTerminal && (
                     <ContextMenuItem

@@ -2,16 +2,16 @@
   "version": 1,
   "extensions": [
     {
-      "id": "taucode.blockbench",
-      "name": "Blockbench 3D Studio",
-      "description": "Creata da christianvanin, basata sul progetto open source Blockbench di JannisX11 (GPL-3.0). Viewer 3D nativo per modelli low-poly .bbmodel con player animazioni, Server MCP e Skill AI.",
-      "author": "christianvanin (based on Blockbench by JannisX11)",
-      "repoUrl": "https://github.com/christianvanin/taucode-blockbench",
-      "homepage": "https://github.com/JannisX11/blockbench",
-      "icon": "https://raw.githubusercontent.com/christianvanin/taucode-blockbench/main/assets/icon-dark.svg",
-      "iconLight": "https://raw.githubusercontent.com/christianvanin/taucode-blockbench/main/assets/icon-light.svg",
-      "iconDark": "https://raw.githubusercontent.com/christianvanin/taucode-blockbench/main/assets/icon-dark.svg",
-      "tags": ["3d", "bbmodel", "mcp", "ai"]
+      "id": "taucode.block-merge",
+      "name": "Block Merge",
+      "description": "Studio 3D modulare e motore procedurale per TauCode IDE: viewer 3D PBR nativo (.bbmodel), player animazioni, convertitore lossless GLB/glTF/OBJ/STL/PNG/SVG/HTML, Server MCP e Skill AI.",
+      "author": "christianvanin",
+      "repoUrl": "https://github.com/christianvanin/taucode-block-merge",
+      "homepage": "https://github.com/christianvanin/taucode-block-merge",
+      "icon": "https://raw.githubusercontent.com/christianvanin/taucode-block-merge/main/assets/icon-dark.svg",
+      "iconLight": "https://raw.githubusercontent.com/christianvanin/taucode-block-merge/main/assets/icon-light.svg",
+      "iconDark": "https://raw.githubusercontent.com/christianvanin/taucode-block-merge/main/assets/icon-dark.svg",
+      "tags": ["3d", "bbmodel", "pbr", "mcp", "ai"]
     }
   ]
 }

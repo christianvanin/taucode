@@ -19,7 +19,7 @@ export function SvgViewToggle({
   previewHint,
 }: Props) {
   return (
-    <div className="absolute right-3 top-3 z-10 inline-flex items-center gap-0.5 rounded-md border border-border/60 bg-card/85 p-0.5 text-[11px] shadow-sm backdrop-blur">
+    <div className="absolute right-3 top-3 z-10 inline-flex items-center gap-0.5 rounded-md border border-border/60 bg-card/95 p-0.5 text-[11px] shadow-sm">
       <button
         type="button"
         onClick={() => onChange("preview")}

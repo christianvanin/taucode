@@ -10,6 +10,7 @@ import type { PreviewStack as PreviewStackType } from "@/modules/preview";
 import { type CommandPaletteTab, type Tab, type SettingsTab } from "@/modules/tabs";
 import type { WorkspaceEnv } from "@/modules/workspace";
 import { TerminalStack } from "@/modules/terminal";
+import { useExtensionsStore } from "@/modules/extensions/store";
 import { WelcomeTab } from "./WelcomeTab";
 import { SettingsApp } from "@/settings/SettingsApp";
 
@@ -330,6 +331,11 @@ export function WorkspaceSurface({
         .filter((t): t is import("@/modules/tabs").ExtensionTab => t.kind === "extension")
         .map((tab) => {
           const isActive = activeTab?.id === tab.id;
+          const ext = useExtensionsStore.getState().extensions.find((e) => e.id === tab.extensionId);
+          const tabDef = ext?.contributes?.tabs?.find((t) => t.id === tab.tabContributionId);
+          if (Boolean(tab.path) && !tabDef?.keepAlive && !isActive) {
+            return null;
+          }
           return (
             <div
               key={tab.id}

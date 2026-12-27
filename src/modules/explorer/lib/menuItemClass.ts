@@ -1,5 +1,4 @@
-// Compact override for shadcn ContextMenuItem inside the file explorer.
-// The base item is sized for a desktop nav menu (px-3 py-2 text-sm); the
-// explorer needs something denser to match the tree row scale.
-export const COMPACT_ITEM = "rounded-xl px-2.5 py-1.5 text-xs gap-2";
-export const COMPACT_CONTENT = "min-w-44 rounded-2xl p-1";
+// Shared sizing override for ContextMenu items inside the file explorer.
+// Matches the base VS Code-style ContextMenu/DropdownMenu design tokens.
+export const COMPACT_ITEM = "rounded-[4px] px-2.5 py-[5px] text-[12.5px] leading-4 gap-2";
+export const COMPACT_CONTENT = "min-w-48 rounded-[6px] p-1";

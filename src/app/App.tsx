@@ -114,7 +114,9 @@ import {
 export default function App() {
   const {
     tabs,
+    tabsRef,
     activeId,
+    activeIdRef,
     setActiveId,
     allocId,
     replaceTabs,
@@ -233,8 +235,7 @@ export default function App() {
     };
   }, [openSettingsTab, openAntigravitySettingsTab]);
 
-  const tabsRef = useRef(tabs);
-  tabsRef.current = tabs;
+  // tabsRef and activeIdRef come directly from useTabs() so they stay synchronously up-to-date.
 
   const activeTerminalTab = useMemo(() => {
     const t = tabs.find((x) => x.id === activeId);
@@ -340,13 +341,48 @@ export default function App() {
 
   const prevSpaceRef = useRef(activeSpaceId);
   const lastActiveTabBySpace = useRef<Map<string, number>>(new Map());
+  const currentSpaceId = activeSpaceId ?? DEFAULT_SPACE_ID;
 
-  // Track active tab per space
+  // Keep useTabs' target space synced immediately so async AI/extension tab opens
+  // always land in the active space even before effects flush.
+  setActiveSpaceForNewTabs(currentSpaceId);
+
+  const spaceTabs = useMemo(
+    () => tabs.filter((t) => t.spaceId === currentSpaceId),
+    [tabs, currentSpaceId],
+  );
+
+  // Track active tab per space ONLY when the tab actually belongs to that space.
   useEffect(() => {
-    if (activeSpaceId && activeId) {
+    if (
+      activeSpaceId &&
+      activeId &&
+      spaceTabs.some((t) => t.id === activeId)
+    ) {
       lastActiveTabBySpace.current.set(activeSpaceId, activeId);
     }
-  }, [activeSpaceId, activeId]);
+  }, [activeSpaceId, activeId, spaceTabs]);
+
+  // Hard invariant: activeId must ALWAYS either be 0 (Welcome) when spaceTabs is empty,
+  // or point to an existing tab inside spaceTabs. Prevents TabBar ("Welcome") from ever
+  // desynchronizing from WorkspaceSurface (showing a closed or other-space tab).
+  useEffect(() => {
+    if (!spacesHydrated) return;
+    if (spaceTabs.length === 0) {
+      if (activeId !== 0) setActiveId(0);
+      return;
+    }
+    if (!spaceTabs.some((t) => t.id === activeId)) {
+      const rememberedId = activeSpaceId
+        ? lastActiveTabBySpace.current.get(activeSpaceId)
+        : undefined;
+      if (rememberedId && spaceTabs.some((t) => t.id === rememberedId)) {
+        setActiveId(rememberedId);
+      } else {
+        setActiveId(spaceTabs[spaceTabs.length - 1].id);
+      }
+    }
+  }, [spaceTabs, activeId, activeSpaceId, spacesHydrated, setActiveId]);
 
   useEffect(() => {
     if (!spacesHydrated || !activeSpaceId) return;
@@ -389,11 +425,6 @@ export default function App() {
   }, []);
 
   const [switcherOpen, setSwitcherOpen] = useState(false);
-
-  const spaceTabs = useMemo(
-    () => tabs.filter((t) => t.spaceId === (activeSpaceId ?? DEFAULT_SPACE_ID)),
-    [tabs, activeSpaceId],
-  );
 
   const {
     sidebarRef,
@@ -505,7 +536,7 @@ export default function App() {
     [openCommandPaletteTab, t],
   );
 
-  const activeTab = tabs.find((t) => t.id === activeId);
+  const activeTab = spaceTabs.find((t) => t.id === activeId);
 
   useEditorFileSync({ tabs, tabsRef, editorRefs });
 
@@ -880,11 +911,8 @@ export default function App() {
   const handleCloseTerminalRef = useRef(handleCloseTerminal);
   handleCloseTerminalRef.current = handleCloseTerminal;
 
-const openExtensionTabRef = useRef(openExtensionTab);
+  const openExtensionTabRef = useRef(openExtensionTab);
   openExtensionTabRef.current = openExtensionTab;
-
-  const activeIdRef = useRef(activeId);
-  activeIdRef.current = activeId;
 
   const newPreviewTabRef = useRef(newPreviewTab);
   newPreviewTabRef.current = newPreviewTab;
@@ -988,17 +1016,21 @@ listen<{
       try {
         switch (action) {
           case "list_tabs": {
-            const list = tabsRef.current.map((t) => ({
-              id: t.id,
-              kind: t.kind,
-              title: t.kind === "terminal" && t.customTitle ? t.customTitle : t.title,
-              active: t.id === activeIdRef.current,
-              path: "path" in t ? t.path : undefined,
-              url: "url" in t ? t.url : undefined,
-              cwd: "cwd" in t ? t.cwd : undefined,
-              activeLeafId: "activeLeafId" in t ? t.activeLeafId : undefined,
-            }));
-            result = { ok: true, activeId: activeIdRef.current, tabs: list };
+            const activeSid = useSpaces.getState().activeId ?? DEFAULT_SPACE_ID;
+            const list = tabsRef.current
+              .filter((t) => t.spaceId === activeSid)
+              .map((t) => ({
+                id: t.id,
+                kind: t.kind,
+                spaceId: t.spaceId,
+                title: t.kind === "terminal" && t.customTitle ? t.customTitle : t.title,
+                active: t.id === activeIdRef.current,
+                path: "path" in t ? t.path : undefined,
+                url: "url" in t ? t.url : undefined,
+                cwd: "cwd" in t ? t.cwd : undefined,
+                activeLeafId: "activeLeafId" in t ? t.activeLeafId : undefined,
+              }));
+            result = { ok: true, activeId: activeIdRef.current, spaceId: activeSid, tabs: list };
             break;
           }
 
@@ -1015,8 +1047,12 @@ listen<{
               interactive,
               focus = true,
             } = params;
+            const activeSid = useSpaces.getState().activeId ?? DEFAULT_SPACE_ID;
+            setActiveSpaceForNewTabs(activeSid);
+            const prevActiveId = activeIdRef.current;
             let tabId: number | undefined;
             let leafId: number | undefined;
+            let resolvedKind = kind;
 
             if (kind === "preview") {
               tabId = newPreviewTabRef.current(url || "http://localhost:5173", title);
@@ -1030,11 +1066,27 @@ listen<{
               });
             } else if (kind === "editor") {
               if (path) {
-                tabId = openFileTabRef.current(path, false);
-                if (line != null && tabId != null) {
-                  pendingGotoLine.current.set(tabId, line);
-                  const editorH = editorRefs.current.get(tabId);
-                  if (editorH) editorH.gotoLine(line);
+                const extMatch =
+                  line == null ? ExtensionRegistry.findTabForFileExtension(path) : null;
+                if (extMatch) {
+                  resolvedKind = "extension";
+                  tabId = openExtensionTabRef.current({
+                    extensionId: extMatch.extension.id,
+                    tabContributionId: extMatch.tab.id,
+                    title:
+                      title ||
+                      path.split(/[\\/]/).pop() ||
+                      extMatch.tab.title ||
+                      "Extension Tab",
+                    path,
+                  });
+                } else {
+                  tabId = openFileTabRef.current(path, true);
+                  if (line != null && tabId != null) {
+                    pendingGotoLine.current.set(tabId, line);
+                    const editorH = editorRefs.current.get(tabId);
+                    if (editorH) editorH.gotoLine(line);
+                  }
                 }
               }
             } else if (kind === "terminal") {
@@ -1059,41 +1111,92 @@ listen<{
             } else if (kind === "svg") {
               if (path) tabId = newSvgTabRef.current(path);
             } else if (kind === "settings") {
-              openSettingsTabRef.current(params.section || "general");
-              const active = tabsRef.current.find((t) => t.kind === "settings");
-              tabId = active?.id;
+              tabId = openSettingsTabRef.current(params.section || "general");
             } else {
               tabId = newTabRef.current(cwd);
             }
 
-            if (tabId != null && focus) {
-              setActiveIdRef.current(tabId);
+            if (tabId != null) {
+              if (focus) {
+                setActiveIdRef.current(tabId);
+              } else if (
+                prevActiveId &&
+                tabsRef.current.some(
+                  (t) => t.id === prevActiveId && t.spaceId === activeSid,
+                )
+              ) {
+                setActiveIdRef.current(prevActiveId);
+              }
             }
 
-            result = { ok: true, tabId, leafId, kind };
+            result = { ok: true, tabId, leafId, kind: resolvedKind };
             break;
           }
 
           case "close_tab": {
-            const closedIds = handleCloseTerminalRef.current(params);
-            if (params.tabId != null && !closedIds.includes(params.tabId)) {
-              closeTabRef.current(params.tabId);
-              closedIds.push(params.tabId);
+            const activeSid = useSpaces.getState().activeId ?? DEFAULT_SPACE_ID;
+            const closedIds: number[] = [];
+
+            if (params.tabId != null) {
+              const target = tabsRef.current.find((t) => t.id === params.tabId);
+              if (target) {
+                closeTabRef.current(target.id);
+                runnerTerminalTabsRef.current = runnerTerminalTabsRef.current.filter(
+                  (id) => id !== target.id,
+                );
+                closedIds.push(target.id);
+              }
             } else if (params.kind && params.kind !== "terminal") {
-              const matching = tabsRef.current.filter((t) => t.kind === params.kind);
+              const matching = tabsRef.current.filter(
+                (t) => t.spaceId === activeSid && t.kind === params.kind,
+              );
               for (const t of matching) {
                 closeTabRef.current(t.id);
                 closedIds.push(t.id);
               }
+            } else if (params.path) {
+              const normTarget = String(params.path).replace(/\\/g, "/").toLowerCase();
+              const matching = tabsRef.current.filter(
+                (t) =>
+                  t.spaceId === activeSid &&
+                  "path" in t &&
+                  typeof t.path === "string" &&
+                  t.path.replace(/\\/g, "/").toLowerCase() === normTarget,
+              );
+              for (const t of matching) {
+                closeTabRef.current(t.id);
+                closedIds.push(t.id);
+              }
+            } else if (params.all && !params.kind) {
+              const matching = tabsRef.current.filter((t) => t.spaceId === activeSid);
+              for (const t of matching) {
+                closeTabRef.current(t.id);
+                closedIds.push(t.id);
+              }
+              runnerTerminalTabsRef.current = [];
+            } else {
+              const termClosed = handleCloseTerminalRef.current(params);
+              closedIds.push(...termClosed);
             }
+
             result = { ok: true, closedCount: closedIds.length, closedIds };
             break;
           }
 
           case "focus_tab": {
             if (params.tabId != null) {
-              setActiveIdRef.current(params.tabId);
-              result = { ok: true, activeId: params.tabId };
+              const target = tabsRef.current.find((t) => t.id === params.tabId);
+              if (!target) {
+                result = { ok: false, error: `Tab ${params.tabId} non trovato` };
+                break;
+              }
+              const activeSid = useSpaces.getState().activeId ?? DEFAULT_SPACE_ID;
+              if (target.spaceId !== activeSid) {
+                setActiveSpaceForNewTabs(target.spaceId);
+                useSpaces.getState().setActive(target.spaceId);
+              }
+              setActiveIdRef.current(target.id);
+              result = { ok: true, activeId: target.id, spaceId: target.spaceId };
             } else {
               result = { ok: false, error: "Parametro tabId mancante" };
             }
